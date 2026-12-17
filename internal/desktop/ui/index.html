@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>NotTeraCopy</title>
+ <link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css"><script defer src="app.js"></script>
+</head>
+<body>
+ <header>
+  <img src="mark.svg" width="34" height="34" alt="">
+  <strong>NotTeraCopy</strong><small id="version"></small>
+  <button id="explorer" aria-haspopup="dialog" hidden>
+   <svg viewBox="0 0 24 24"><path d="M9 5H5v16h14V5h-4M9 3h6v5H9zM9 12h6m-6 4h4"/></svg>
+   Explorer paste <span id="enabled">Off</span>
+  </button>
+ </header>
+ <main>
+  <section id="editor">
+   <div class="line title"><h1>New transfer</h1>
+    <div class="segment" role="group" aria-label="Operation">
+     <button id="copy" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg>Copy</button>
+     <button id="move" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 5v14h4m-1-7h14m-6-6 6 6-6 6"/></svg>Move</button>
+    </div>
+   </div>
+   <div class="panel">
+    <div class="line">
+     <label for="source">From <span id="count"></span></label>
+     <div class="line actions">
+      <button id="pickFiles"><svg viewBox="0 0 24 24"><path d="M14 3H5v18h14V8zM14 3v6h5M9 14h6m-3-3v6"/></svg>Add files</button>
+      <button id="pickFolder"><svg viewBox="0 0 24 24"><path d="M2 19V5h8l2 3h10v11zM9 13h6m-3-3v6"/></svg>Add folder</button>
+     </div>
+    </div>
+    <ul id="sources" aria-label="Selected sources"></ul>
+    <div class="entry">
+     <input id="source" type="text" placeholder="Paste a file or folder path" autocomplete="off" spellcheck="false">
+     <button class="icon" id="add" title="Add this path" aria-label="Add this path"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+    </div>
+    <div class="divider"><svg viewBox="0 0 24 24"><path d="M12 4v16M6 14l6 6 6-6"/></svg></div>
+    <label for="destination">To</label>
+    <div class="line dest"><input id="destination" type="text" placeholder="Destination folder" autocomplete="off" spellcheck="false">
+     <button id="pickDestination"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z"/></svg>Browse</button>
+    </div>
+   </div>
+   <div class="options">
+    <label>If names match
+     <select id="conflict">
+      <option value="skip">Skip existing</option>
+      <option value="keep">Keep both</option>
+      <option value="replace">Replace files</option>
+      <option value="fail">Report error</option>
+     </select>
+    </label>
+    <label>Workers
+     <select id="workers">
+      <option value="0">Auto</option>
+      <option>1</option><option>2</option><option>4</option><option>6</option><option>8</option><option>12</option><option>16</option><option>32</option><option>64</option><option>128</option>
+     </select>
+    </label>
+    <label class="toggle"><input type="checkbox" id="verify" role="switch">Verify copies</label>
+   </div>
+   <div class="line footer"><p id="hint"></p>
+    <button class="primary" id="start"><span>Start copy</span><svg viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+   </div>
+  </section>
+  <section id="live" hidden>
+   <div class="line title"><h1 id="status" aria-live="polite"></h1><b id="percent"></b></div>
+   <div class="panel">
+    <div class="line"><span id="rate"></span><small id="elapsed"></small></div>
+    <canvas id="graph" height="130" aria-label="Transfer speed over time"></canvas>
+    <progress max="1"></progress>
+    <div class="line"><span id="volume"></span><span id="eta"></span></div>
+    <p id="path" dir="auto"></p>
+   </div>
+   <div class="line metrics"><span id="counts"></span><span id="skips"></span></div>
+   <pre id="issues" hidden></pre>
+   <div class="line controls">
+    <button id="cancel">Cancel</button><button class="primary" id="pause">Pause</button>
+    <button id="again">Edit transfer</button><button class="primary" id="reset">New transfer</button>
+   </div>
+  </section>
+  <p id="error" role="alert" hidden></p>
+ </main>
+ <dialog id="settings">
+  <h2>Explorer paste</h2>
+  <p>Use NotTeraCopy for <kbd>Ctrl</kbd> + <kbd>V</kbd> in File Explorer and on the desktop. Copy or cut files, then paste to review the transfer.</p>
+  <p>The handler runs until you switch it off here or sign out of Windows. It leaves text fields and other apps alone.</p>
+  <div class="line controls"><button id="close">Close</button><button class="primary" id="switch"></button></div>
+ </dialog>
+ <dialog id="warning">
+  <h2>Replace existing files?</h2>
+  <p>Matching destination files will be overwritten. You can't undo this in Explorer.</p>
+  <div class="line controls"><button id="back">Go back</button><button id="confirm">Replace and continue</button></div>
+ </dialog>
+</body>
+</html>

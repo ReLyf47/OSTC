@@ -1,0 +1,9 @@
+/dist/
+/bin/
+*.exe
+*.test
+*.msi
+*.prof
+*.wixpdb
+*.syso
+__pycache__/
