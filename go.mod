@@ -1,4 +1,4 @@
-module notteracopy
+module ostc
 
 go 1.24.0
 

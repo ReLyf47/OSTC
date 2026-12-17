@@ -1,6 +1,6 @@
-# NotTeraCopy · OSTC
+# OSTC
 
-A parallel file copier and mover for Windows and Linux. Start a transfer from the desktop, File Explorer or the `ntc` command line.
+A parallel file copier and mover for Windows and Linux. Start a transfer from the desktop, File Explorer or the `ostc-cli` command line.
 
 [Download the latest release](https://github.com/ReLyf47/OSTC/releases/latest) · [Builds and tests](https://github.com/ReLyf47/OSTC/actions) · [Run the benchmarks](bench/README.md)
 
@@ -8,9 +8,9 @@ A parallel file copier and mover for Windows and Linux. Start a transfer from th
 
 | System | Release file | How to run |
 | --- | --- | --- |
-| Windows x64 | `*-windows-amd64.msi` | Run the installer. Open **NotTeraCopy** in Start or run `ntc` in a new terminal. |
-| Windows x64 portable | `*-windows-amd64.zip` | Extract and run `NotTeraCopy.exe` or `ntc.exe`. |
-| Linux x86-64 | `*-linux-amd64.tar.gz` | Extract with `tar -xzf <archive>`, then run `./ntc` or `./notteracopy`. |
+| Windows x64 | `*-windows-amd64.msi` | Run the installer. Open **OSTC** in Start or run `ostc-cli` in a new terminal. |
+| Windows x64 portable | `*-windows-amd64.zip` | Extract and run `OSTC.exe` or `ostc-cli.exe`. |
+| Linux x86-64 | `*-linux-amd64.tar.gz` | Extract with `tar -xzf <archive>`, then run `./ostc-cli` or `./ostc`. |
 | Linux ARM64 | `*-linux-arm64.tar.gz` | Same commands as x86-64. |
 
 The Linux executables are statically linked. The desktop launcher opens an embedded local interface in an Edge app window on Windows or your browser via `xdg-open` on Linux. Linux file pickers use Zenity or KDialog. You can also enter absolute paths. The CLI works without a desktop.
@@ -19,25 +19,25 @@ The interface binds only to loopback on a random port. Its file operations requi
 
 ## Use Explorer paste
 
-1. Open NotTeraCopy, select **Explorer paste**, then **Turn on**.
+1. Select **Enable Explorer paste for this session** on the last screen of the MSI installer. The box starts unchecked. You can also open OSTC, select **Explorer paste**, then **Turn on**.
 2. Copy or cut files with **Ctrl+C** or **Ctrl+X** in File Explorer.
-3. Focus the file list of the destination folder or the desktop and press **Ctrl+V**. Review the source, destination and conflict policy in NotTeraCopy. Choose **Start copy** or **Start move**.
+3. Focus the file list of the destination folder or the desktop and press **Ctrl+V**. Review the source, destination and conflict policy in OSTC. Choose **Start copy** or **Start move**.
 
-The opt-in handler runs in your Windows session until you turn it off or sign out. It filters the paste shortcut when Explorer has a file list on the clipboard. It does not record typing, inject into Explorer, install a service or start at login. To stop it from the command line, run `NotTeraCopy.exe --stop` from the application folder.
+The opt-in handler runs in your Windows session until you turn it off or sign out. It filters the paste shortcut when Explorer has a file list on the clipboard. It does not record typing, inject into Explorer, install a service or start at login. To stop it from the command line, run `OSTC.exe --stop` from the application folder.
 
-The MSI also adds **Open in NotTeraCopy** for files and folders and **Paste with NotTeraCopy** on a folder background. On Windows 11, look under **Show more options**. These menu items work without turning on the shortcut handler. Drag and drop, the built-in Paste menu, virtual locations and file operations initiated by other programs stay with Windows. Explorer's Ctrl+Z cannot undo transfers made here.
+The MSI also adds **Open in OSTC** for files and folders and **Paste with OSTC** on a folder background. On Windows 11, look under **Show more options**. These menu items work without turning on the shortcut handler. Drag and drop, the built-in Paste menu, virtual locations and file operations initiated by other programs stay with Windows. Explorer's Ctrl+Z cannot undo transfers made here.
 
 ## Command line
 
 ```powershell
-ntc copy "C:\Work\Photos" "D:\Archive"
-ntc copy --verify --conflict keep "C:\Work\a.txt" "C:\Work\b.txt" "D:\Archive"
-ntc move --workers 8 "D:\Footage" "E:\Projects"
+ostc-cli copy "C:\Work\Photos" "D:\Archive"
+ostc-cli copy --verify --conflict keep "C:\Work\a.txt" "C:\Work\b.txt" "D:\Archive"
+ostc-cli move --workers 8 "D:\Footage" "E:\Projects"
 ```
 
 ```sh
-./ntc copy --workers 4 ./src ./assets /mnt/backup
-./ntc move --json ./renders /mnt/ssd
+./ostc-cli copy --workers 4 ./src ./assets /mnt/backup
+./ostc-cli move --json ./renders /mnt/ssd
 ```
 
 The last argument is always a **destination directory**. Each source keeps its basename, so the first example creates `D:\Archive\Photos`. Missing destination directories are created. Put options before paths. Use `--` to end options.
@@ -71,11 +71,11 @@ Use Go 1.24 or newer. Both commands build with CGO disabled.
 ```sh
 go test ./...
 go vet ./...
-go build -o ntc ./cmd/ntc
-go build -o notteracopy ./cmd/notteracopy
+go build -o ostc-cli ./cmd/ostc-cli
+go build -o ostc ./cmd/ostc
 ```
 
-On Windows, use a 64-bit Go toolchain or set `$env:GOARCH = "amd64"`. For real cross-filesystem move tests, set `NTC_CROSS_VOLUME` to a writable directory on another volume. On Windows an optional `NTC_TEST_LISTENER=1` test briefly starts and stops the Explorer handler without generating input.
+On Windows, use a 64-bit Go toolchain or set `$env:GOARCH = "amd64"`. For real cross-filesystem move tests, set `OSTC_CROSS_VOLUME` to a writable directory on another volume. On Windows an optional `OSTC_TEST_LISTENER=1` test briefly starts and stops the Explorer handler without generating input.
 
 - Run `./packaging/windows.ps1 -Version 0.1.0` in PowerShell 7.4+ with a .NET SDK on Windows. It installs WiX into a temporary build folder and produces a validated MSI and portable ZIP.
 - Run `bash packaging/linux.sh 0.1.0` with GNU tar and gzip to build both Linux architectures. Packages land in `dist/`.

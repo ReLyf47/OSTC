@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 
-	"notteracopy/internal/desktop"
-	"notteracopy/internal/explorer"
+	"ostc/internal/desktop"
+	"ostc/internal/explorer"
+	"ostc/internal/transfer"
 )
 
 var version = "dev"
@@ -36,11 +36,11 @@ func run(args []string) error {
 				return err
 			}
 		case "--version":
-			fmt.Println("NotTeraCopy", version)
+			fmt.Println("OSTC", version)
 			return nil
 		default:
 			for _, arg := range args {
-				path, err := filepath.Abs(arg)
+				path, err := transfer.Absolute(arg)
 				if err != nil {
 					return err
 				}

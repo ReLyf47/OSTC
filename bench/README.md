@@ -1,15 +1,36 @@
 # Reproduce the transfer benchmark
 
+## Windows measurements
+
+Median seconds across four runs of the pre-release Windows x64 engine on
+Windows 10, i7-3770, 8 logical CPUs, Samsung 870 EVO SATA SSD, same NTFS
+volume. OSTC used 8 workers. Both Rust references used release builds and
+default options. All 48 copy runs passed tree and SHA-256 checks.
+
+| Data | OSTC | QuickCopy | LovelyCopy core | Robocopy /MT:16 |
+| --- | ---: | ---: | ---: | ---: |
+| 2,000 files, 67.88 MiB | **0.2734** | 0.2999 | 0.5349 | 0.4072 |
+| One 256 MiB file | 0.1218 | 2.0660 | 0.1429 | **0.1082** |
+| Both, 323.88 MiB | **0.3701** | 2.1923 | 0.7201 | 0.4545 |
+
+These measure time until process exit with warm caches. QuickCopy requests
+unbuffered I/O for the large file, while OSTC buffers at that size. Deferred
+writes can make this gap especially large. These figures do not measure time
+to durable storage. Other processes were active on the machine, and some
+runs varied considerably. Repeat on your own drives before choosing settings.
+
+## Run it locally
+
 Use Python 3.9+ and a release build of the CLI. Both source and destination use
 unique subdirectories under the system temp directory by default.
 
 ```powershell
-python bench/bench.py --ntc .\dist\ntc.exe
-python bench/bench.py --ntc .\dist\ntc.exe --case small --small-files 20000 --workers 12
-python bench/bench.py --ntc .\dist\ntc.exe --move --source-dir C:\Temp --dest-dir D:\Temp
+python bench/bench.py --ostc .\dist\ostc-cli.exe
+python bench/bench.py --ostc .\dist\ostc-cli.exe --case small --small-files 20000 --workers 12
+python bench/bench.py --ostc .\dist\ostc-cli.exe --move --source-dir C:\Temp --dest-dir D:\Temp
 ```
 
-On Linux, pass the Linux CLI path to `--ntc`. Scratch parents must already
+On Linux, pass the Linux CLI path to `--ostc`. Scratch parents must already
 exist. The script only transfers its own seeded, disposable data. Leave space
 for one source and one destination. The default mixed case takes roughly
 650 MiB in total.
@@ -33,7 +54,7 @@ build them in disposable copies of their original checkouts.
 3. Supply either or both resulting executables.
 
 ```powershell
-python bench/bench.py --ntc .\dist\ntc.exe --qc ..\QuickCopy\target\release\qc.exe --lovely ..\LovelyCopy\target\release\lovely_bench.exe --runs 4
+python bench/bench.py --ostc .\dist\ostc-cli.exe --qc ..\QuickCopy\target\release\qc.exe --lovely ..\LovelyCopy\target\release\lovely_bench.exe --runs 4
 ```
 
 Timings include process launch and end at process exit. Generation, cleanup

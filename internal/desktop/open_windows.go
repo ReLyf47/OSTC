@@ -27,6 +27,6 @@ func open(link string) error {
 
 func Alert(err error) {
 	message, _ := windows.UTF16PtrFromString(err.Error())
-	title, _ := windows.UTF16PtrFromString("NotTeraCopy")
+	title, _ := windows.UTF16PtrFromString("OSTC")
 	windows.MessageBox(0, message, title, windows.MB_ICONERROR)
 }

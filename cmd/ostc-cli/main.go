@@ -11,15 +11,15 @@ import (
 	"path/filepath"
 	"time"
 
-	"notteracopy/internal/transfer"
+	"ostc/internal/transfer"
 )
 
 var version = "dev"
 
-const usage = `NotTeraCopy • fast file transfers
-  ntc copy [options] SOURCE... DESTINATION_FOLDER
-  ntc move [options] SOURCE... DESTINATION_FOLDER
-  ntc version
+const usage = `OSTC • fast file transfers
+  ostc-cli copy [options] SOURCE... DESTINATION_FOLDER
+  ostc-cli move [options] SOURCE... DESTINATION_FOLDER
+  ostc-cli version
 
 Each source keeps its name inside the destination. Use -- before
 paths beginning with a hyphen. Existing directories merge by default.
@@ -42,7 +42,7 @@ func run(args []string) int {
 		fmt.Print(usage)
 		return 0
 	case "version", "--version":
-		fmt.Println("NotTeraCopy", version)
+		fmt.Println("OSTC", version)
 		return 0
 	case "copy", "move":
 	default:

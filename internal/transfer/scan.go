@@ -19,13 +19,36 @@ func key(s string) string {
 	return s
 }
 
+// filepath.Abs cleans ".." lexically. On Linux that could change which
+// file a move removes if the preceding component is a symlink.
+func Absolute(path string) (string, error) {
+	if runtime.GOOS == "linux" && strings.Contains(path, "..") {
+		parts := strings.Split(path, "/")
+		for i, component := range parts {
+			if component != ".." {
+				continue
+			}
+			prefix := strings.Join(parts[:i+1], "/")
+			raw, e := os.Stat(prefix)
+			if e != nil {
+				return "", e
+			}
+			clean, e := os.Stat(filepath.Clean(prefix))
+			if e != nil || !os.SameFile(raw, clean) {
+				return "", fmt.Errorf("ambiguous parent path through a link: %s", path)
+			}
+		}
+	}
+	return filepath.Abs(path)
+}
+
 // Resolve existing parents before testing for a destination inside a source,
 // including a not-yet-created path below a junction.
 func resolved(path string) (string, error) {
 	if path == "" {
 		return "", errors.New("empty path")
 	}
-	p, err := filepath.Abs(path)
+	p, err := Absolute(path)
 	if err != nil {
 		return "", err
 	}
@@ -76,6 +99,7 @@ func (j *Job) plan() ([]item, error) {
 		return nil, err
 	}
 	sources, targets := map[string]bool{}, map[string]bool{}
+	replaceNames := map[string]bool{}
 	var roots []item
 	for _, path := range j.opts.Sources {
 		if path == "" {
@@ -96,6 +120,13 @@ func (j *Job) plan() ([]item, error) {
 			return nil, fmt.Errorf("cannot transfer a filesystem root: %s", src)
 		}
 		dst := filepath.Join(dest, filepath.Base(src))
+		if j.opts.Conflict == "replace" {
+			folded := strings.ToUpper(dst)
+			if replaceNames[folded] {
+				return nil, fmt.Errorf("ambiguous replacement names: %s", dst)
+			}
+			replaceNames[folded] = true
+		}
 		if sources[key(src)] || targets[key(dst)] {
 			return nil, fmt.Errorf("duplicate source or destination name: %s", src)
 		}
@@ -108,6 +139,20 @@ func (j *Job) plan() ([]item, error) {
 	if ancestors(dest, sources) {
 		return nil, fmt.Errorf("destination is within a source: %s", dest)
 	}
+	// Bind mounts and alternate Windows drive names can hide the same
+	// directory behind paths with no common prefix.
+	for p := dest; ; p = filepath.Dir(p) {
+		if parent, e := os.Stat(p); e == nil {
+			for _, r := range roots {
+				if r.info.IsDir() && os.SameFile(parent, r.info) {
+					return nil, fmt.Errorf("destination aliases source tree: %s", dest)
+				}
+			}
+		}
+		if p == filepath.Dir(p) {
+			break
+		}
+	}
 	for _, r := range roots {
 		if ancestors(filepath.Dir(r.src), sources) || ancestors(filepath.Dir(r.src), targets) {
 			return nil, fmt.Errorf("overlapping source and target trees: %s", r.src)
@@ -117,6 +162,10 @@ func (j *Job) plan() ([]item, error) {
 		}
 	}
 	if err := os.MkdirAll(dest, 0755); err != nil {
+		return nil, err
+	}
+	j.destination, err = os.Stat(dest)
+	if err != nil {
 		return nil, err
 	}
 	return roots, nil
@@ -158,6 +207,9 @@ func (s *scanner) visit(f item) error {
 		}
 	}
 	base := f.dst
+	if os.SameFile(f.info, j.destination) {
+		return fmt.Errorf("refusing to traverse destination: %s", f.src)
+	}
 	for n := 2; ; n++ {
 		if err := j.check(s.ctx); err != nil {
 			return err
@@ -235,11 +287,23 @@ func (s *scanner) enumerate(dir item) error {
 	defer in.Close()
 	// Never remove entries while relying on the same directory's read cursor.
 	batch := 256
-	if s.job.opts.Move {
+	if s.job.opts.Move || s.job.opts.Conflict == "replace" {
 		batch = -1
 	}
 	for {
 		infos, err := in.Readdir(batch)
+		// Moving from a case-sensitive volume to a case-insensitive one
+		// must not let one incoming item replace a sibling just transferred.
+		if s.job.opts.Conflict == "replace" {
+			seen := make(map[string]bool, len(infos))
+			for _, entry := range infos {
+				k := strings.ToUpper(entry.Name())
+				if seen[k] {
+					return fmt.Errorf("ambiguous replacement names under %s: %s", dir.src, entry.Name())
+				}
+				seen[k] = true
+			}
+		}
 		for _, info := range infos {
 			if e := s.job.check(s.ctx); e != nil {
 				return e

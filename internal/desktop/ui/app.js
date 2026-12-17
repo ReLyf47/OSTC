@@ -55,7 +55,7 @@ function add(paths) {
     $("sources").append(li);
   }
 }
-function clean(value) { return value.trim().replace(/^"(.*)"$/, "$1"); }
+function clean(value) { return value.replace(/^"(.*)"$/, "$1"); }
 function addInput() {
   const path = clean($("source").value);
   if (path) { add([path]); $("source").value = ""; }
@@ -197,7 +197,7 @@ async function refresh() {
     const status = await api("status");
     if (status && id === redraw && (running || $("live").hidden)) paint(status);
     schedule();
-  } catch (e) { error("Lost connection to NotTeraCopy. Reopen the application."); }
+  } catch (e) { error("Lost connection to OSTC. Reopen the application."); }
 }
 async function control(action) { redraw++; paint(await api(action)); schedule(); }
 click("pause", () => control(paused ? "resume" : "pause"));

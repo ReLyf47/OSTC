@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"notteracopy/internal/explorer"
-	"notteracopy/internal/transfer"
+	"ostc/internal/explorer"
+	"ostc/internal/transfer"
 )
 
 //go:embed ui

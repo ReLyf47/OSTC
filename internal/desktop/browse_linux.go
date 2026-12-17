@@ -21,9 +21,9 @@ func browse(dir bool) ([]string, error) {
 	} else if kde, err := exec.LookPath("kdialog"); err == nil {
 		separator = "\n"
 		if dir {
-			cmd = exec.Command(kde, "--getexistingdirectory", ":NotTeraCopy")
+			cmd = exec.Command(kde, "--getexistingdirectory", ":OSTC")
 		} else {
-			cmd = exec.Command(kde, "--multiple", "--separate-output", "--getopenfilename", ":NotTeraCopy")
+			cmd = exec.Command(kde, "--multiple", "--separate-output", "--getopenfilename", ":OSTC")
 		}
 	} else {
 		return nil, errors.New("enter the path manually or install zenity or kdialog to browse")

@@ -370,11 +370,11 @@ func TestCancelReplacementPreservesOriginal(t *testing.T) {
 }
 
 func TestCrossVolumeMove(t *testing.T) {
-	alt := os.Getenv("NTC_CROSS_VOLUME")
+	alt := os.Getenv("OSTC_CROSS_VOLUME")
 	if alt == "" {
-		t.Skip("set NTC_CROSS_VOLUME to a directory on a different filesystem")
+		t.Skip("set OSTC_CROSS_VOLUME to a directory on a different filesystem")
 	}
-	dst, err := os.MkdirTemp(alt, "ntc-move-")
+	dst, err := os.MkdirTemp(alt, "ostc-move-")
 	if err != nil {
 		t.Fatal(err)
 	}

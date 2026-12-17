@@ -30,8 +30,8 @@ func TestShellAPIs(t *testing.T) {
 // Explicit local smoke test only. Does not generate input or replace a
 // running handler. Keep the listener alive only for the start/stop check.
 func TestListenerLifecycle(t *testing.T) {
-	if os.Getenv("NTC_TEST_LISTENER") != "1" || Enabled() {
-		t.Skip("requires an idle Windows desktop and NTC_TEST_LISTENER=1")
+	if os.Getenv("OSTC_TEST_LISTENER") != "1" || Enabled() {
+		t.Skip("requires an idle Windows desktop and OSTC_TEST_LISTENER=1")
 	}
 	result := make(chan error, 1)
 	go func() { result <- Listen() }()

@@ -66,7 +66,7 @@ func dropEffect() uint32 {
 	return effect
 }
 
-func readFiles() (Paste, error) {
+func readFiles(expected uintptr) (Paste, error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	var p Paste
@@ -79,6 +79,9 @@ func readFiles() (Paste, error) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	defer clipboardClose.Call()
+	if expected != 0 && sequence() != expected {
+		return p, errors.New("clipboard changed before paste")
+	}
 	h, _, _ := clipboardData.Call(fileDrop)
 	if h == 0 {
 		return p, errors.New("copy or cut files in Explorer first")
@@ -111,7 +114,11 @@ func readFiles() (Paste, error) {
 }
 
 func Read(destination string) (Paste, error) {
-	p, err := readFiles()
+	return readAt(destination, 0)
+}
+
+func readAt(destination string, expected uintptr) (Paste, error) {
+	p, err := readFiles(expected)
 	if err != nil {
 		return Paste{}, err
 	}

@@ -18,7 +18,7 @@ var (
 	parent      = user.NewProc("GetParent")
 	asyncKey    = user.NewProc("GetAsyncKeyState")
 	nextHook    = user.NewProc("CallNextHookEx")
-	stopName, _ = windows.UTF16PtrFromString(`Local\NotTeraCopy.Paste.Stop`)
+	stopName, _ = windows.UTF16PtrFromString(`Local\OSTC.Paste.Stop`)
 )
 
 type view struct {
@@ -159,10 +159,13 @@ func (r request) dispatch() error {
 	if !r.current() {
 		return errors.New("paste target changed")
 	}
-	p, err := Read(dest)
+	p, err := readAt(dest, r.seq)
 	if err != nil {
 		return err
 	}
+	// GetClipboardData may have rendered a delayed file list and advanced
+	// the sequence while our thread held the clipboard open.
+	r.seq = p.Sequence
 	if !r.current() {
 		return errors.New("clipboard or view changed")
 	}

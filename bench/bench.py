@@ -28,7 +28,7 @@ def positive(value):
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ntc", type=Path, required=True, help="path to ntc CLI")
+    parser.add_argument("--ostc", type=Path, required=True, help="path to ostc CLI")
     parser.add_argument("--qc", type=Path, help="optional QuickCopy qc.exe")
     parser.add_argument("--lovely", type=Path, help="optional lovely_bench executable")
     parser.add_argument("--case", choices=["small", "large", "mixed"], action="append",
@@ -36,7 +36,7 @@ def parse_args():
     parser.add_argument("--runs", type=positive, default=3)
     parser.add_argument("--small-files", type=positive, default=2000)
     parser.add_argument("--large-mib", type=positive, default=256)
-    parser.add_argument("--workers", type=positive, help="override ntc worker count")
+    parser.add_argument("--workers", type=positive, help="override ostc worker count")
     parser.add_argument("--robocopy-mt", type=positive, default=16)
     parser.add_argument("--move", action="store_true", help="move generated data")
     parser.add_argument("--source-dir", type=Path, help="scratch parent (default: system temp)")
@@ -86,7 +86,7 @@ def manifest(root):
 def commands(args, source, dest):
     op = "move" if args.move else "copy"
     workers = ["--workers", str(args.workers)] if args.workers else []
-    yield "ntc", [args.ntc.resolve(), op, "--quiet", *workers, source, dest]
+    yield "ostc", [args.ostc.resolve(), op, "--quiet", *workers, source, dest]
     if os.name == "nt":
         mt = f"/MT:{args.robocopy_mt}"
         cmd = ["robocopy", mt, "/R:0", "/W:0", "/NFL", "/NDL", "/NJH", "/NJS", "/NP"]
@@ -111,7 +111,7 @@ def commands(args, source, dest):
 
 def bench(case, args):
     timings = {}
-    with TemporaryDirectory(prefix="ntc-src-", dir=args.source_dir) as folder:
+    with TemporaryDirectory(prefix="ostc-src-", dir=args.source_dir) as folder:
         root = Path(folder).resolve()
         source = fixture(root, case, args)
         expected, size, count = manifest(root)
@@ -122,7 +122,7 @@ def bench(case, args):
             for name in names[offset:] + names[:offset]:
                 if args.move and not source.exists():
                     source = fixture(root, case, args)
-                with TemporaryDirectory(prefix="ntc-dst-", dir=args.dest_dir) as output:
+                with TemporaryDirectory(prefix="ostc-dst-", dir=args.dest_dir) as output:
                     dest = Path(output).resolve()
                     cmd = dict(commands(args, source, dest))[name]
                     start = time.perf_counter()

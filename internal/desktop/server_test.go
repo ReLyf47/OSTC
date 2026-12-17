@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"notteracopy/internal/transfer"
+	"ostc/internal/transfer"
 )
 
 func TestSession(t *testing.T) {

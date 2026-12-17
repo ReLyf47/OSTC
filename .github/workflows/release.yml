@@ -32,7 +32,7 @@ jobs:
       - name: Test Linux with the Go race detector
         if: runner.os == 'Linux'
         env:
-          NTC_CROSS_VOLUME: /dev/shm
+          OSTC_CROSS_VOLUME: /dev/shm
         run: go test -race ./...
       - name: Build Linux archives and run packaged x86-64 CLI
         if: runner.os == 'Linux'
@@ -40,9 +40,9 @@ jobs:
         run: |
           version="${BUILD_TAG#v}"
           bash packaging/linux.sh "$version"
-          tar -xzf "dist/NotTeraCopy-$version-linux-amd64.tar.gz" -C "$RUNNER_TEMP"
-          test -x "$RUNNER_TEMP/notteracopy"
-          test "$("$RUNNER_TEMP/ntc" --version)" = "NotTeraCopy $version"
+          tar -xzf "dist/OSTC-$version-linux-amd64.tar.gz" -C "$RUNNER_TEMP"
+          test -x "$RUNNER_TEMP/ostc"
+          test "$("$RUNNER_TEMP/ostc-cli" --version)" = "OSTC $version"
 
       - name: Test Windows
         if: runner.os == 'Windows'
@@ -59,24 +59,25 @@ jobs:
         shell: pwsh
         run: |
           $version = $env:BUILD_TAG.Substring(1)
-          $msi = (Get-Item "dist\NotTeraCopy-$version-windows-amd64.msi").FullName
-          $folder = Join-Path $env:ProgramFiles 'NotTeraCopy'
+          $msi = (Get-Item "dist\OSTC-$version-windows-amd64.msi").FullName
+          $folder = Join-Path $env:ProgramFiles 'OSTC'
           function Invoke-Package([string] $operation) {
               $result = Start-Process msiexec.exe -ArgumentList "$operation ""$msi"" /qn /norestart" -WindowStyle Hidden -Wait -PassThru
               if ($result.ExitCode -ne 0) { throw "msiexec $operation failed with $($result.ExitCode)" }
           }
           Invoke-Package /i
           try {
-              Get-Item -LiteralPath "$folder\NotTeraCopy.exe" -ErrorAction Stop
-              if ((& "$folder\ntc.exe" --version) -ne "NotTeraCopy $version") { throw 'Unexpected version' }
+              Get-Item -LiteralPath "$folder\OSTC.exe" -ErrorAction Stop
+              if (Get-Process -Name OSTC -ErrorAction SilentlyContinue) { throw 'Silent install started the listener' }
+              if ((& "$folder\ostc-cli.exe" --version) -ne "OSTC $version") { throw 'Unexpected version' }
           } finally {
               Invoke-Package /x
           }
-          if (Test-Path -LiteralPath "$folder\ntc.exe") { throw 'CLI still installed' }
+          if (Test-Path -LiteralPath "$folder\ostc-cli.exe") { throw 'CLI still installed' }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: NotTeraCopy-${{ runner.os }}
+          name: OSTC-${{ runner.os }}
           path: |
             dist/*.msi
             dist/*.zip
@@ -94,7 +95,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: NotTeraCopy-*
+          pattern: OSTC-*
           merge-multiple: true
           path: dist
       - name: Check all four assets and publish
@@ -104,7 +105,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          prefix="NotTeraCopy-${GITHUB_REF_NAME#v}"
+          prefix="OSTC-${GITHUB_REF_NAME#v}"
           assets=(
             "$prefix-windows-amd64.msi"
             "$prefix-windows-amd64.zip"
@@ -113,4 +114,4 @@ jobs:
           )
           sha256sum "${assets[@]}" > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-            --title "NotTeraCopy $GITHUB_REF_NAME" "${assets[@]}" SHA256SUMS
+            --title "OSTC $GITHUB_REF_NAME" "${assets[@]}" SHA256SUMS

@@ -72,6 +72,7 @@ func (w *worker) transfer(f item) error {
 			return err
 		}
 		var err error
+		replace := false
 		if j.opts.Move || policy == "replace" || j.opts.Verify || f.info.Size() >= large {
 			// Check collisions before doing expensive work. The final rename still
 			// enforces no-replace atomically for every policy except explicit replace.
@@ -80,13 +81,15 @@ func (w *worker) transfer(f item) error {
 					err = os.ErrExist
 				} else if !old.Mode().IsRegular() || isLink(old) || os.SameFile(f.info, old) {
 					return errors.New("refusing to replace a link, directory, special file or source alias")
+				} else {
+					replace = true
 				}
 			} else if !errors.Is(e, os.ErrNotExist) {
 				return e
 			}
 		}
 		if err == nil && j.opts.Move && !f.cross {
-			err = renamePath(f.src, dst, policy == "replace")
+			err = renamePath(f.src, dst, replace)
 			if err == nil {
 				w.renamed = true
 				return nil
@@ -101,7 +104,7 @@ func (w *worker) transfer(f item) error {
 				// Fast path: no destination stat, staging rename or extra opens for small files.
 				err = copyData(f.src, dst, f.info, w.progress, w.buf)
 			} else {
-				err = w.staged(f, dst)
+				err = w.staged(f, dst, replace)
 			}
 		}
 		if !errors.Is(err, os.ErrExist) {
@@ -126,25 +129,41 @@ func unchanged(f item) error {
 		return err
 	}
 	if !os.SameFile(f.info, now) || isLink(now) || now.Size() != f.info.Size() || !now.ModTime().Equal(f.info.ModTime()) {
-		return errors.New("source changed during transfer")
+		return fmt.Errorf("file changed during transfer: %s", f.src)
 	}
 	return nil
 }
 
-func (w *worker) staged(f item, dst string) (err error) {
+func (w *worker) staged(f item, dst string, replace bool) (err error) {
 	j := w.job
-	temp := filepath.Join(filepath.Dir(dst), ".ntc-"+rand.Text()+".part")
+	// On Windows a path-based FileInfo loads its identity lazily. Resolve
+	// it before copying so later checks cannot adopt a replaced source.
+	if !os.SameFile(f.info, f.info) {
+		return errors.New("cannot establish source file identity")
+	}
+	temp := filepath.Join(filepath.Dir(dst), ".ostc-"+rand.Text()+".part")
 	if err = copyData(f.src, temp, f.info, w.progress, w.buf); err != nil {
 		return err
 	}
+	st, err := os.Lstat(temp)
+	if err != nil {
+		return err
+	}
+	if !st.Mode().IsRegular() || isLink(st) || !os.SameFile(st, st) {
+		return fmt.Errorf("cannot establish staged file identity: %s", temp)
+	}
+	stage := item{src: temp, info: st}
 	published := false
 	defer func() {
-		if !published {
+		if !published && unchanged(stage) == nil {
 			if e := os.Remove(temp); e != nil {
 				err = errors.Join(err, e)
 			}
 		}
 	}()
+	if st.Size() != f.info.Size() {
+		return errors.New("staged file length mismatch")
+	}
 	if err = unchanged(f); err != nil {
 		return err
 	}
@@ -159,11 +178,18 @@ func (w *worker) staged(f item, dst string) (err error) {
 	if err = j.check(w.ctx); err != nil {
 		return err
 	}
-	if err = renamePath(temp, dst, j.opts.Conflict == "replace"); err != nil {
+	if err = unchanged(stage); err != nil {
+		return err
+	}
+	if err = renamePath(temp, dst, replace); err != nil {
 		return err
 	}
 	published = true
 	if j.opts.Move {
+		stage.src = dst
+		if err = unchanged(stage); err != nil {
+			return err
+		}
 		if err = unchanged(f); err != nil {
 			return err
 		}

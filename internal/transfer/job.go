@@ -43,6 +43,7 @@ type Stats struct {
 }
 
 type Job struct {
+	destination    os.FileInfo
 	opts           Options
 	mu             sync.Mutex
 	stats          Stats

@@ -183,7 +183,7 @@ func TestLinuxRenameAndRemoveDir(t *testing.T) {
 func TestLinuxCrossDevice(t *testing.T) {
 	data := bytes.Repeat([]byte("xyz"), 400000)
 	src, _, info := linuxFixture(t, data)
-	tmp, err := os.MkdirTemp("/dev/shm", "ntc-test-")
+	tmp, err := os.MkdirTemp("/dev/shm", "ostc-test-")
 	if err != nil {
 		t.Skip("no writable tmpfs")
 	}
@@ -201,4 +201,35 @@ func TestLinuxCrossDevice(t *testing.T) {
 	if got, err := os.ReadFile(dst); err != nil || !bytes.Equal(got, data) {
 		t.Fatal("cross-device copy differs")
 	}
+}
+
+func TestRejectAmbiguousParentAfterSymlink(t *testing.T) {
+	root := t.TempDir()
+	a, b := filepath.Join(root, "a"), filepath.Join(root, "b")
+	writeFixture(t, filepath.Join(a, "file"), "keep a")
+	writeFixture(t, filepath.Join(b, "file"), "keep b")
+	if err := os.Mkdir(filepath.Join(b, "sub"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(b, "sub"), filepath.Join(a, "link")); err != nil {
+		t.Fatal(err)
+	}
+	runJob(t, Options{Move: true, Sources: []string{a + "/link/../file"}, Destination: t.TempDir()}, true)
+	expectContents(t, filepath.Join(a, "file"), "keep a")
+	expectContents(t, filepath.Join(b, "file"), "keep b")
+}
+
+func TestReplaceMoveRejectsFoldedSiblingNames(t *testing.T) {
+	root := t.TempDir()
+	src, dst := filepath.Join(root, "data"), t.TempDir()
+	writeFixture(t, filepath.Join(src, "A"), "first")
+	writeFixture(t, filepath.Join(src, "a"), "second")
+	if items, err := os.ReadDir(src); err != nil || len(items) != 2 {
+		t.Skip("requires case-sensitive source")
+	}
+	writeFixture(t, filepath.Join(dst, "data", "a"), "old")
+	runJob(t, Options{Move: true, Conflict: "replace", Sources: []string{src}, Destination: dst}, true)
+	expectContents(t, filepath.Join(src, "A"), "first")
+	expectContents(t, filepath.Join(src, "a"), "second")
+	expectContents(t, filepath.Join(dst, "data", "a"), "old")
 }
