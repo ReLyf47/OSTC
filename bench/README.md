@@ -2,10 +2,24 @@
 
 ## Windows measurements
 
-Median seconds across four runs of the pre-release Windows x64 engine on
-Windows 10, i7-3770, 8 logical CPUs, Samsung 870 EVO SATA SSD, same NTFS
-volume. OSTC used 8 workers. Both Rust references used release builds and
-default options. All 48 copy runs passed tree and SHA-256 checks.
+Median seconds across four runs per tool and dataset on Windows 10 x64,
+i7-3770, 8 logical CPUs, Samsung 870 EVO SATA SSD, same NTFS volume.
+OSTC used 8 workers. Both Rust references used release builds and default
+options. All 48 copy runs in each test session passed tree and SHA-256 checks.
+
+### Packaged 0.2 engine
+
+This run used the locally packaged 0.2.0 Windows CLI. The [0.2.1
+change](https://github.com/ReLyf47/OSTC/compare/v0.2.0...v0.2.1) only
+adjusted test paths on Windows. Lower times are better.
+
+| Data | OSTC | QuickCopy | LovelyCopy core | Robocopy /MT:16 |
+| --- | ---: | ---: | ---: | ---: |
+| 2,000 files, 67.88 MiB | 0.3193 | **0.3117** | 0.6266 | 0.4564 |
+| One 256 MiB file | 0.1302 | 2.0472 | 0.1732 | **0.1231** |
+| Both, 323.88 MiB | 0.6247 | 2.1502 | 0.7274 | **0.5919** |
+
+### Earlier pre-release engine
 
 | Data | OSTC | QuickCopy | LovelyCopy core | Robocopy /MT:16 |
 | --- | ---: | ---: | ---: | ---: |
