@@ -75,7 +75,12 @@ func TestSession(t *testing.T) {
 
 func TestConflictAndClose(t *testing.T) {
 	s := &session{}
-	src, dst := filepath.Join(t.TempDir(), "file.txt"), t.TempDir()
+	src := filepath.Join(t.TempDir(), "file.txt")
+	// Compare the reported name with the long path, even for an 8.3 TEMP.
+	dst, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	original, copyName := filepath.Join(dst, "file.txt"), filepath.Join(dst, "file (2).txt")
 	for path, data := range map[string]string{src: "new", original: "old"} {
 		if err := os.WriteFile(path, []byte(data), 0600); err != nil {

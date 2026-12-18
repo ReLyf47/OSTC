@@ -11,11 +11,22 @@ import (
 	"time"
 )
 
+// Conflict reports use canonical paths. On Windows TEMP can contain an
+// 8.3 directory alias even when the actual profile name is longer.
+func canonicalTempDir(t *testing.T) string {
+	t.Helper()
+	path, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func TestAskAndReport(t *testing.T) {
 	for _, move := range []bool{false, true} {
 		t.Run(fmt.Sprintf("move=%t", move), func(t *testing.T) {
-			src := filepath.Join(t.TempDir(), "incoming")
-			dst := t.TempDir()
+			src := filepath.Join(canonicalTempDir(t), "incoming")
+			dst := canonicalTempDir(t)
 			target := filepath.Join(dst, "incoming")
 			for _, name := range []string{"replace", "keep", "skip", "bad", "fresh"} {
 				writeFixture(t, filepath.Join(src, name), "incoming")
@@ -139,7 +150,7 @@ func TestAskApplyAllAndCancel(t *testing.T) {
 }
 
 func TestAskProtectsPendingMove(t *testing.T) {
-	src, dst := t.TempDir(), t.TempDir()
+	src, dst := canonicalTempDir(t), canonicalTempDir(t)
 	first := filepath.Join(src, "a")
 	second := filepath.Join(src, "a (2)")
 	writeFixture(t, first, "1")
