@@ -33,16 +33,25 @@
       <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
       <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
 
-      <!-- No initial checkbox value, startup registration or execute-sequence action. -->
-      <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Enable Explorer paste for this session" />
+      <!-- No initial checkbox value. Only an explicit Finish click opts in. -->
+      <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Enable Explorer paste at every sign-in" />
       <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT"
-                Value="Choose OSTC or Explorer when pasting files with Ctrl+V. Turn this off in OSTC or sign out to stop the handler." />
-      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="ListenForPaste" Order="1"
+                Value="Use OSTC for Ctrl+V in File Explorer now and whenever you sign in. Turn this off in OSTC under Explorer paste." />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="EnablePaste" Order="1"
                Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed AND NOT REMOVE AND ACTION &lt;&gt; &quot;ADMIN&quot; AND UserSID &lt;&gt; &quot;S-1-5-18&quot;" />
       <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="2" />
     </UI>
-    <CustomAction Id="ListenForPaste" FileRef="GuiExe" ExeCommand="--listen"
+    <CustomAction Id="EnablePaste" FileRef="GuiExe" ExeCommand="--enable-paste"
                   Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
+    <!-- Preserve user choices on upgrade. For full removal, the app checks
+         that this user's sign-in entry belongs to the installed executable.
+         A damaged or missing application must not block uninstallation. -->
+    <CustomAction Id="RemovePaste" FileRef="GuiExe" ExeCommand="--remove-paste"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="RemovePaste" Before="RemoveFiles"
+              Condition="Installed AND REMOVE = &quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND UserSID &lt;&gt; &quot;S-1-5-18&quot;" />
+    </InstallExecuteSequence>
     <StandardDirectory Id="ProgramMenuFolder" />
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="OSTC">

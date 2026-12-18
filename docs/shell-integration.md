@@ -13,9 +13,11 @@ The native selection and drop commands use the Windows process command line. For
 
 ## Paste routing
 
-The MSI finish checkbox starts the listener for the current session only. OSTC filters Ctrl+V when a filesystem selection is on the clipboard and the Explorer file list or desktop has focus. Windows handles ordinary text paste, left-button drops and the built-in Paste command. Before handing a paste back to Explorer, OSTC checks the original target and clipboard. After a successful cut transfer with no skips, it clears the cut selection only if that clipboard sequence is still current.
+The MSI finish checkbox starts the listener immediately and registers it for the current user's future sign-ins. OSTC filters Ctrl+V when a filesystem selection is on the clipboard and the Explorer file list or desktop has focus. Windows handles ordinary text paste, left-button drops and the built-in Paste command. Before handing a paste back to Explorer, OSTC checks the original target and clipboard. After a successful cut transfer with no skips, it clears the cut selection only if that clipboard sequence is still current.
 
-The preference to skip the chooser is stored in `HKCU\Software\OSTC\SkipChooser`. Changing it does not start a listener at sign-in. The portable edition supports the listener from its preferences and leaves menu registration to the MSI.
+The [Windows Run key](https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys) under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` contains the value **OSTC Explorer Paste** pointing to the quoted executable with `--listen`. The chooser preference lives separately in `HKCU\Software\OSTC\SkipChooser`. The portable edition offers the same opt-in and leaves menu registration to the MSI.
+
+Disabling paste stops the live handler and removes the user's startup entry. A full uninstall removes the uninstalling user's matching entry, leaving entries for other accounts and portable locations alone. On shared machines, other users can turn off their own preferences before uninstall. Silent installs leave the listener off by default. Upgrades keep existing startup preferences.
 
 ## Reference observations
 

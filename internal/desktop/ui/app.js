@@ -146,9 +146,12 @@ click("browse",async () => {
 
 function prefs(data) {
   $("led").classList.toggle("on",data.enabled);
-  $("handle").checked = data.enabled;
+  $("handle").checked = data.startupEnabled || data.enabled;
+  text("listenerStatus", data.enabled ?
+    (data.startupEnabled ? "Active now and set to start at sign-in." : "Active now. Click Apply to keep it enabled after sign-in.") :
+    (data.startupEnabled ? "Set to start at sign-in. Click Apply to start now." : "Currently off."));
   $("always").checked = data.skipChooser;
-  $("always").disabled = !data.enabled;
+  $("always").disabled = !$("handle").checked;
 }
 $("handle").onchange = () => { $("always").disabled = !$("handle").checked; };
 click("explorer",async () => { prefs(await api("init")); $("preferences").showModal(); });

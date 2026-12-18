@@ -19,10 +19,18 @@ func run(args []string) error {
 	var p explorer.Paste
 	if len(args) > 0 {
 		switch args[0] {
-		case "--listen":
-			return explorer.Listen()
-		case "--stop":
-			return explorer.Enable(false)
+		case "--listen", "--stop", "--enable-paste", "--remove-paste":
+			if len(args) > 1 && (len(args) != 2 || args[1] != "--quiet") {
+				return errors.New("only --quiet is supported for Explorer paste settings")
+			}
+			switch args[0] {
+			case "--listen":
+				return explorer.Listen()
+			case "--remove-paste":
+				return explorer.RemoveInstalledPaste()
+			default:
+				return explorer.Enable(args[0] == "--enable-paste")
+			}
 		case "--explorer":
 			if err := json.NewDecoder(io.LimitReader(os.Stdin, 32<<20)).Decode(&p); err != nil {
 				return err
@@ -64,8 +72,14 @@ func run(args []string) error {
 	return desktop.Run(p, version)
 }
 func main() {
-	if err := run(os.Args[1:]); err != nil {
-		desktop.Alert(err)
+	args := os.Args[1:]
+	if err := run(args); err != nil {
+		// Uninstall and unattended checks must never wait for a desktop dialog.
+		if (len(args) > 0 && args[0] == "--remove-paste") || (len(args) == 2 && args[1] == "--quiet") {
+			fmt.Fprintln(os.Stderr, err)
+		} else {
+			desktop.Alert(err)
+		}
 		os.Exit(1)
 	}
 }

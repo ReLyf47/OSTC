@@ -219,14 +219,15 @@ func resolve(requests <-chan request) {
 	}
 }
 
-func self(arg string) (*exec.Cmd, error) {
+func self(args ...string) (*exec.Cmd, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	return exec.Command(exe, arg), nil
+	return exec.Command(exe, args...), nil
 }
 
+// Enabled reports whether a listener is running in this logon session.
 func Enabled() bool {
 	h, err := windows.OpenEvent(windows.SYNCHRONIZE, false, stopName)
 	if err != nil {
@@ -236,12 +237,14 @@ func Enabled() bool {
 	return true
 }
 
-func Enable(on bool) error {
+// setListener affects only this session. The process that requested a change
+// reports any errors to the user, so the child never opens its own dialog.
+func setListener(on bool) error {
 	if on == Enabled() {
 		return nil
 	}
 	if on {
-		cmd, err := self("--listen")
+		cmd, err := self("--listen", "--quiet")
 		if err != nil {
 			return err
 		}

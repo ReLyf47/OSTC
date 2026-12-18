@@ -142,7 +142,12 @@ func (s *session) command(c command) (any, error) {
 	s.closed = time.Time{}
 	switch c.Action {
 	case "init":
-		return map[string]any{"sources": s.initial.Sources, "destination": s.initial.Destination, "move": s.initial.Move, "windows": runtime.GOOS == "windows", "enabled": explorer.Enabled(), "skipChooser": explorer.SkipChooser(), "version": s.version, "options": s.options}, nil
+		return map[string]any{
+			"sources": s.initial.Sources, "destination": s.initial.Destination, "move": s.initial.Move,
+			"windows": runtime.GOOS == "windows", "enabled": explorer.Enabled(),
+			"startupEnabled": explorer.StartupEnabled(), "skipChooser": explorer.SkipChooser(),
+			"version": s.version, "options": s.options,
+		}, nil
 	case "chooser":
 		return c.On, explorer.SetSkipChooser(c.On)
 	case "resolve":

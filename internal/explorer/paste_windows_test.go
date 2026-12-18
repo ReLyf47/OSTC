@@ -45,7 +45,8 @@ func TestListenerLifecycle(t *testing.T) {
 			t.Fatal("listener did not start")
 		}
 	}
-	if err := Enable(false); err != nil {
+	// Leave the user's startup preference intact.
+	if err := setListener(false); err != nil {
 		t.Fatal(err)
 	}
 	select {

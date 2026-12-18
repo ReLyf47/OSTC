@@ -112,8 +112,9 @@
 </div>
 <dialog id="preferences">
  <h2>File Explorer</h2>
- <label class="check"><input id="handle" type="checkbox">Handle file pastes with Ctrl+V</label>
- <p>Applies to File Explorer and the desktop until you turn it off or sign out.</p>
+ <label class="check"><input id="handle" type="checkbox">Handle Ctrl+V in Explorer at every sign-in</label>
+ <p>OSTC starts in the background when you sign in. Uncheck this option to stop it and remove it from startup.</p>
+ <p id="listenerStatus"></p>
  <label class="check"><input id="always" type="checkbox">Always use OSTC without asking</label>
  <p>Skip the choice between OSTC and File Explorer. File conflicts still prompt you.</p>
  <div class="line end"><button id="close">Cancel</button><button class="primary" id="apply">Apply</button></div>

@@ -1,4 +1,4 @@
-// Package explorer provides an opt-in, per-session Explorer paste handler.
+// Package explorer provides an opt-in, per-user Explorer paste handler.
 package explorer
 
 import (

@@ -56,7 +56,7 @@ jobs:
       - name: Build and validate Windows MSI and portable ZIP
         if: runner.os == 'Windows'
         run: ./packaging/windows.ps1 -Version $env:BUILD_TAG.Substring(1)
-      - name: Install, run and uninstall on the Windows runner
+      - name: Test MSI installation, opt-in Explorer startup and removal
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -66,6 +66,16 @@ jobs:
           $classes = 'HKLM:\Software\Classes'
           $open = "$classes\AllFilesystemObjects\shell\OSTC"
           $drop = "$classes\Directory\shellex\DragDropHandlers\OSTC"
+          $expected = '"{0}\OSTC.exe" --listen' -f $folder
+          function Get-PasteStartup {
+              $run = 'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run'
+              [Microsoft.Win32.Registry]::GetValue($run, 'OSTC Explorer Paste', $null)
+          }
+          function Invoke-PasteSetting([string] $option) {
+              # Wait only for the settings process. Enabling starts a long-lived child.
+              $change = Start-Process "$folder\OSTC.exe" -ArgumentList $option,'--quiet' -WindowStyle Hidden -PassThru
+              if (-not $change.WaitForExit(15000) -or $change.ExitCode -ne 0) { throw "$option failed" }
+          }
           function Invoke-Package([string] $operation) {
               $result = Start-Process msiexec.exe -ArgumentList "$operation ""$msi"" /qn /norestart" -WindowStyle Hidden -Wait -PassThru
               if ($result.ExitCode -ne 0) { throw "msiexec $operation failed with $($result.ExitCode)" }
@@ -81,10 +91,26 @@ jobs:
                   if ($server.GetValue('') -ne "$folder\OSTCShell.dll") { throw 'Incorrect COM server' }
               }
               if (Get-Process -Name OSTC -ErrorAction SilentlyContinue) { throw 'Silent install started the listener' }
+              if ($null -ne (Get-PasteStartup)) { throw 'Silent install opted the user in' }
               if ((& "$folder\ostc-cli.exe" --version) -ne "OSTC $version") { throw 'Unexpected version' }
+
+              Invoke-PasteSetting '--enable-paste'
+              if ((Get-PasteStartup) -ne $expected) { throw 'Wrong sign-in command' }
+              $listener = Get-Process -Name OSTC -ErrorAction Stop
+              Invoke-PasteSetting '--stop'
+              if (-not $listener.WaitForExit(5000) -or $null -ne (Get-PasteStartup)) { throw 'Opt-out failed' }
+
+              # Simulate session end without opting out or generating keyboard input.
+              Invoke-PasteSetting '--enable-paste'
+              $listener = Get-Process -Name OSTC -ErrorAction Stop
+              $stop = [Threading.EventWaitHandle]::OpenExisting('Local\OSTC.Paste.Stop')
+              try { [void] $stop.Set() } finally { $stop.Dispose() }
+              if (-not $listener.WaitForExit(5000)) { throw 'Listener did not exit' }
+              if ((Get-PasteStartup) -ne $expected) { throw 'Session end lost the sign-in preference' }
           } finally {
               Invoke-Package /x
           }
+          if ($null -ne (Get-PasteStartup)) { throw 'Uninstall left the sign-in command registered' }
           if (Test-Path -LiteralPath "$folder\ostc-cli.exe") { throw 'CLI still installed' }
           if ((Test-Path -LiteralPath $open) -or (Test-Path -LiteralPath $drop)) { throw 'Explorer commands still registered' }
 
