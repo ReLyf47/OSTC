@@ -36,13 +36,25 @@ try {
     go build -mod=readonly -trimpath -buildvcs=false -ldflags "$flags -H=windowsgui" -o "$bundle\OSTC.exe" ./cmd/ostc
     Copy-Item -LiteralPath 'README.md','packaging\THIRD_PARTY_NOTICES.txt' -Destination $bundle
 
+    # Explorer integration needs registration, so ship the DLL in the MSI only.
+    # Isolate the test launcher from the actual application and its portable ZIP.
+    $shell = $scratch.CreateSubdirectory('shell test').FullName
+    Push-Location $shell
+    try {
+        & "$PSScriptRoot\..\shell\build.cmd"
+        if ($LASTEXITCODE -ne 0) { throw 'Shell extension build or tests failed' }
+    } finally {
+        Pop-Location
+    }
+
     dotnet tool install wix --version 5.0.2 --tool-path $tools
     $msi = Join-Path $scratch.FullName "$name.msi"
     # Keep the WiX UI extension cache local to this build.
     Push-Location $scratch.FullName
     try {
         & "$tools\wix.exe" extension add WixToolset.UI.wixext/5.0.2
-        & "$tools\wix.exe" build "$PSScriptRoot\OSTC.wxs" -arch x64 -d "Version=$Version" -b $bundle -pdbtype none -o $msi -ext WixToolset.UI.wixext -culture en-US
+        & "$tools\wix.exe" build "$PSScriptRoot\OSTC.wxs" -arch x64 -d "Version=$Version" `
+            -d "ShellDll=$shell\OSTCShell.dll" -b $bundle -pdbtype none -o $msi -ext WixToolset.UI.wixext -culture en-US
     } finally {
         Pop-Location
     }

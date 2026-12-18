@@ -169,6 +169,25 @@ func (r request) dispatch() error {
 	if !r.current() {
 		return errors.New("clipboard or view changed")
 	}
+	useOSTC, useWindows, err := choose(p)
+	if (!useOSTC && err != nil) || useWindows {
+		// Windows restores focus asynchronously after a modal dialog. Only
+		// hand back the paste if it is still the original view and folder.
+		for i := 0; i < 15 && !r.current(); i++ {
+			time.Sleep(15 * time.Millisecond)
+		}
+		if !r.target.desktop {
+			now, e := folder(r.target.window, r.target.list)
+			if e != nil || now != dest {
+				return nil
+			}
+		}
+		r.fallback()
+		return nil
+	}
+	if !useOSTC || sequence() != p.Sequence {
+		return nil
+	}
 	data, err := json.Marshal(p)
 	if err != nil {
 		return err

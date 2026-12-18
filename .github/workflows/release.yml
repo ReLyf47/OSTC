@@ -28,6 +28,8 @@ jobs:
         with:
           go-version: stable
       - run: go vet ./...
+      - name: Test desktop auto-close
+        run: node --test internal/desktop/countdown.test.js
 
       - name: Test Linux with the Go race detector
         if: runner.os == 'Linux'
@@ -61,6 +63,9 @@ jobs:
           $version = $env:BUILD_TAG.Substring(1)
           $msi = (Get-Item "dist\OSTC-$version-windows-amd64.msi").FullName
           $folder = Join-Path $env:ProgramFiles 'OSTC'
+          $classes = 'HKLM:\Software\Classes'
+          $open = "$classes\AllFilesystemObjects\shell\OSTC"
+          $drop = "$classes\Directory\shellex\DragDropHandlers\OSTC"
           function Invoke-Package([string] $operation) {
               $result = Start-Process msiexec.exe -ArgumentList "$operation ""$msi"" /qn /norestart" -WindowStyle Hidden -Wait -PassThru
               if ($result.ExitCode -ne 0) { throw "msiexec $operation failed with $($result.ExitCode)" }
@@ -68,12 +73,20 @@ jobs:
           Invoke-Package /i
           try {
               Get-Item -LiteralPath "$folder\OSTC.exe" -ErrorAction Stop
+              Get-Item -LiteralPath "$folder\OSTCShell.dll" -ErrorAction Stop
+              $command = Get-ItemPropertyValue -LiteralPath $open -Name ExplorerCommandHandler
+              $handler = (Get-Item -LiteralPath $drop).GetValue('')
+              foreach ($clsid in $command, $handler) {
+                  $server = Get-Item -LiteralPath "$classes\CLSID\$clsid\InprocServer32"
+                  if ($server.GetValue('') -ne "$folder\OSTCShell.dll") { throw 'Incorrect COM server' }
+              }
               if (Get-Process -Name OSTC -ErrorAction SilentlyContinue) { throw 'Silent install started the listener' }
               if ((& "$folder\ostc-cli.exe" --version) -ne "OSTC $version") { throw 'Unexpected version' }
           } finally {
               Invoke-Package /x
           }
           if (Test-Path -LiteralPath "$folder\ostc-cli.exe") { throw 'CLI still installed' }
+          if ((Test-Path -LiteralPath $open) -or (Test-Path -LiteralPath $drop)) { throw 'Explorer commands still registered' }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -115,3 +128,6 @@ jobs:
           sha256sum "${assets[@]}" > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
             --title "OSTC $GITHUB_REF_NAME" "${assets[@]}" SHA256SUMS
+          check="$(mktemp -d)"
+          gh release download "$GITHUB_REF_NAME" --dir "$check"
+          (cd "$check" && sha256sum --check SHA256SUMS)

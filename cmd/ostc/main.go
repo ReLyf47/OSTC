@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"ostc/internal/desktop"
 	"ostc/internal/explorer"
@@ -34,6 +35,18 @@ func run(args []string) error {
 			p, err = explorer.Read(args[1])
 			if err != nil {
 				return err
+			}
+		case "--drop-copy", "--drop-move":
+			if len(args) < 3 || !filepath.IsAbs(args[1]) {
+				return errors.New("a drop requires an absolute target and at least one source")
+			}
+			p.Destination = filepath.Clean(args[1])
+			p.Move = args[0] == "--drop-move"
+			p.Sources = args[2:]
+			for _, src := range p.Sources {
+				if !filepath.IsAbs(src) {
+					return errors.New("invalid source in drop")
+				}
 			}
 		case "--version":
 			fmt.Println("OSTC", version)

@@ -120,8 +120,8 @@ func (j *Job) plan() ([]item, error) {
 			return nil, fmt.Errorf("cannot transfer a filesystem root: %s", src)
 		}
 		dst := filepath.Join(dest, filepath.Base(src))
-		if j.opts.Conflict == "replace" {
-			folded := strings.ToUpper(dst)
+		if j.canReplace() {
+			folded := strings.ToUpper(filepath.Base(dst))
 			if replaceNames[folded] {
 				return nil, fmt.Errorf("ambiguous replacement names: %s", dst)
 			}
@@ -134,7 +134,7 @@ func (j *Job) plan() ([]item, error) {
 			return nil, fmt.Errorf("source and target are identical: %s", src)
 		}
 		sources[key(src)], targets[key(dst)] = true, true
-		roots = append(roots, item{src: src, dst: dst, info: info})
+		roots = append(roots, item{src: src, dst: dst, info: info, reserved: replaceNames})
 	}
 	if ancestors(dest, sources) {
 		return nil, fmt.Errorf("destination is within a source: %s", dest)
@@ -231,6 +231,9 @@ func (s *scanner) visit(f item) error {
 					j.mu.Lock()
 					j.stats.Renamed++
 					j.mu.Unlock()
+					if j.reporter != nil {
+						j.report(Entry{Source: f.src, Destination: f.dst, Result: "renamed"})
+					}
 					return nil
 				}
 				if errors.Is(err, os.ErrExist) {
@@ -287,15 +290,16 @@ func (s *scanner) enumerate(dir item) error {
 	defer in.Close()
 	// Never remove entries while relying on the same directory's read cursor.
 	batch := 256
-	if s.job.opts.Move || s.job.opts.Conflict == "replace" {
+	if s.job.opts.Move || s.job.canReplace() {
 		batch = -1
 	}
 	for {
 		infos, err := in.Readdir(batch)
 		// Moving from a case-sensitive volume to a case-insensitive one
 		// must not let one incoming item replace a sibling just transferred.
-		if s.job.opts.Conflict == "replace" {
-			seen := make(map[string]bool, len(infos))
+		var seen map[string]bool
+		if s.job.canReplace() {
+			seen = make(map[string]bool, len(infos))
 			for _, entry := range infos {
 				k := strings.ToUpper(entry.Name())
 				if seen[k] {
@@ -313,7 +317,7 @@ func (s *scanner) enumerate(dir item) error {
 				s.job.record(fmt.Errorf("unsupported name: %q", name))
 				continue
 			}
-			f := item{src: filepath.Join(dir.src, name), dst: filepath.Join(dir.dst, name), info: info, cross: dir.cross}
+			f := item{src: filepath.Join(dir.src, name), dst: filepath.Join(dir.dst, name), info: info, cross: dir.cross, reserved: seen}
 			s.job.record(s.visit(f))
 		}
 		if err == io.EOF {

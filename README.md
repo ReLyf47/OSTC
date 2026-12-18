@@ -15,17 +15,29 @@ A parallel file copier and mover for Windows and Linux. Start a transfer from th
 
 The Linux executables are statically linked. The desktop launcher opens an embedded local interface in an Edge app window on Windows or your browser via `xdg-open` on Linux. Linux file pickers use Zenity or KDialog. You can also enter absolute paths. The CLI works without a desktop.
 
-The interface binds only to loopback on a random port. Its file operations require the session token and a matching origin. Closing the window lets an active transfer finish. Use **Cancel** to stop it. The local server exits after about two minutes without a connected window once idle. A paused transfer is cancelled if disconnected for that long.
+## Desktop transfers
+
+1. Add files and folders to the **File list**. Choose **Copy** or **Move**, then browse to a target.
+2. Under **Options**, choose a worker count, verification and conflict behavior. Click **Copy here** or **Move here** in the **Target** tab.
+3. The compact progress panel shows speed, current file, totals and time remaining. Choose **Details** to inspect the latest 1,000 results, status and log. Recent tasks live only in the current window.
+
+When a file already exists, compare its size and timestamp with the incoming file. **Keep both** adds a numbered suffix. **Skip** leaves the destination alone. **Replace** overwrites it. You can apply the choice to the remaining conflicts. Copying back into the same folder automatically keeps both.
+
+**The window closes five seconds after a successful transfer.** Choose **Keep open**, click or press a key during the countdown to stay. Errors, skips and cancelled transfers stay visible. If your browser blocks automatic tab closing, the panel says **Safe to close**.
+
+The interface binds only to loopback on a random port. File operations require the session token and a matching origin. Closing the window lets active work finish. Use **Stop** to cancel. After two minutes without a connected window, paused transfers and unanswered prompts are cancelled and idle sessions expire.
 
 ## Use Explorer paste
 
-1. Select **Enable Explorer paste for this session** on the last screen of the MSI installer. The box starts unchecked. You can also open OSTC, select **Explorer paste**, then **Turn on**.
+1. Select **Enable Explorer paste for this session** on the last screen of the MSI installer. The box starts unchecked. You can also open OSTC, choose **Explorer paste**, check **Handle file pastes with Ctrl+V** and click **Apply**.
 2. Copy or cut files with **Ctrl+C** or **Ctrl+X** in File Explorer.
-3. Focus the file list of the destination folder or the desktop and press **Ctrl+V**. Review the source, destination and conflict policy in OSTC. Choose **Start copy** or **Start move**.
+3. Focus the file list in the destination folder or the desktop and press **Ctrl+V**. Choose **OSTC** to start immediately, **File Explorer** to use Windows, or **Cancel**. Check **Always use OSTC** to skip this choice. You can change it in **Explorer paste**.
 
-The opt-in handler runs in your Windows session until you turn it off or sign out. It filters the paste shortcut when Explorer has a file list on the clipboard. It does not record typing, inject into Explorer, install a service or start at login. To stop it from the command line, run `OSTC.exe --stop` from the application folder.
+The opt-in shortcut handler runs outside Explorer until you turn it off or sign out. It filters file pastes without recording typing or installing a service. Only the chooser preference persists across sign-ins. To stop the handler, run `OSTC.exe --stop` from the application folder. Finish active transfers and turn off the old handler before upgrading.
 
-The MSI also adds **Open in OSTC** for files and folders and **Paste with OSTC** on a folder background. On Windows 11, look under **Show more options**. These menu items work without turning on the shortcut handler. Drag and drop, the built-in Paste menu, virtual locations and file operations initiated by other programs stay with Windows. Explorer's Ctrl+Z cannot undo transfers made here.
+The MSI registers a native Explorer extension for **Open in OSTC** on selected files and folders and **Copy here with OSTC** or **Move here with OSTC** on right-button drag and drop. Right-click a folder background for **Paste with OSTC**. On Windows 11, look under **Show more options**. These commands work even when the shortcut handler is off. The portable ZIP leaves Explorer menus unchanged.
+
+Normal left-button drops, the built-in Paste menu, virtual locations and operations initiated by other programs stay with Windows. Explorer's Ctrl+Z cannot undo OSTC transfers. See the [shell integration notes](https://github.com/ReLyf47/OSTC/blob/main/docs/shell-integration.md) for implementation details.
 
 ## Command line
 
@@ -45,8 +57,8 @@ The last argument is always a **destination directory**. Each source keeps its b
 | Option | Behavior |
 | --- | --- |
 | `--workers N` | Set 1–128 file workers. Zero selects 4–16 based on CPU count. Try fewer workers on spinning disks. |
-| `--conflict skip` | Default for manual transfers. Merge directories and leave existing files untouched. Skipped move sources stay in place. |
-| `--conflict keep` | Add a numbered suffix to conflicting files or folders. Default for Explorer copy pastes. |
+| `--conflict skip` | CLI default. Merge directories and leave existing files untouched. Skipped move sources stay in place. |
+| `--conflict keep` | Add a numbered suffix to conflicting files or folders. |
 | `--conflict replace` | Overwrite existing regular files. Staged copies replace the old file only after success. **No undo.** |
 | `--conflict fail` | Report a conflicting file as an error and continue with other items. |
 | `--verify` | Read back the destination and compare the main data stream byte for byte. Cross-volume moves always do this. |
@@ -77,8 +89,9 @@ go build -o ostc ./cmd/ostc
 
 On Windows, use a 64-bit Go toolchain or set `$env:GOARCH = "amd64"`. For real cross-filesystem move tests, set `OSTC_CROSS_VOLUME` to a writable directory on another volume. On Windows an optional `OSTC_TEST_LISTENER=1` test briefly starts and stops the Explorer handler without generating input.
 
-- Run `./packaging/windows.ps1 -Version 0.1.0` in PowerShell 7.4+ with a .NET SDK on Windows. It installs WiX into a temporary build folder and produces a validated MSI and portable ZIP.
-- Run `bash packaging/linux.sh 0.1.0` with GNU tar and gzip to build both Linux architectures. Packages land in `dist/`.
-- GitHub Actions tests pushes and pull requests, and supports manual builds. Push a tag such as `v0.1.0` to publish all four assets and `SHA256SUMS` in a GitHub Release. Windows packages are unsigned.
+- Run `node --test internal/desktop/countdown.test.js` to check the desktop countdown.
+- Run `./packaging/windows.ps1 -Version 0.2.0` in PowerShell 7.4+ with a .NET SDK and Visual Studio Build Tools with **Desktop development with C++**. It builds and tests the shell extension, installs WiX into a temporary build folder and produces a validated MSI and portable ZIP.
+- Run `bash packaging/linux.sh 0.2.0` with GNU tar and gzip to build both Linux architectures. Packages land in `dist/`.
+- GitHub Actions tests pushes and pull requests, and supports manual builds. Push a tag such as `v0.2.0` to publish all four assets and `SHA256SUMS` in a GitHub Release. The release job downloads the published files and checks their hashes. Windows packages are unsigned.
 
 The design draws on QuickCopy's Windows copy and Explorer workflow and LovelyCopy's controls and verification. The engine and interface are implemented in Go and embedded web assets. See the [benchmark guide](bench/README.md) for a reproducible comparison with both Rust projects.

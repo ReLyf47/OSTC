@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const large = 64 << 20
@@ -19,64 +20,88 @@ type worker struct {
 	job      *Job
 	ctx      context.Context
 	buf      *[]byte
-	reported int64
+	active   *fileProgress
+	dst      string
+	approved os.FileInfo
 	renamed  bool
 }
 
-func (j *Job) handle(ctx context.Context, f item, buf *[]byte) {
+func (j *Job) handle(ctx context.Context, f item, buf *[]byte, active *fileProgress) {
 	if f.info.Size() >= large {
 		select {
 		case j.big <- struct{}{}:
 			defer func() { <-j.big }()
 		case <-ctx.Done():
+			if j.reporter != nil {
+				j.report(Entry{Source: f.src, Destination: f.dst, Result: "cancelled", Size: f.info.Size()})
+			}
 			return
 		}
 	}
 	j.mu.Lock()
-	j.stats.Current = f.src
+	active.path, active.size = f.src, f.info.Size()
+	active.bytes.Store(0)
 	j.mu.Unlock()
-	w := worker{job: j, ctx: ctx, buf: buf}
+	w := worker{job: j, ctx: ctx, buf: buf, active: active, dst: f.dst}
 	err := w.transfer(f)
+	result := "failed"
 	j.mu.Lock()
-	j.inFlight.Add(-w.reported)
+	active.path = ""
 	switch {
 	case err == nil:
 		if w.renamed {
+			result = "renamed"
 			j.stats.Renamed++
 		} else {
+			result = "copied"
 			j.stats.Files++
 			j.stats.Bytes += f.info.Size()
 		}
 	case errors.Is(err, errSkip):
+		result = "skipped"
 		j.stats.Skipped++
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		result = "cancelled"
 	}
-	j.stats.Processed += f.info.Size()
+	if result != "cancelled" {
+		j.stats.Processed += f.info.Size()
+	}
 	j.mu.Unlock()
-	if err != nil && !errors.Is(err, errSkip) {
-		j.record(fmt.Errorf("%s → %s: %w", f.src, f.dst, err))
+	if result == "failed" {
+		j.record(fmt.Errorf("%s → %s: %w", f.src, w.dst, err))
+	}
+	if j.reporter != nil {
+		j.report(Entry{Source: f.src, Destination: w.dst, Result: result, Size: f.info.Size()})
 	}
 }
 
 func (w *worker) progress(n int64) error {
-	w.reported += n
-	w.job.inFlight.Add(n)
+	w.active.bytes.Add(n)
 	return w.job.check(w.ctx)
 }
 
 func (w *worker) transfer(f item) error {
 	j := w.job
 	policy := j.opts.Conflict
-	dst := f.dst
-	for n := 2; ; n++ {
+	next := 2
+	for {
 		if err := j.check(w.ctx); err != nil {
 			return err
 		}
 		var err error
 		replace := false
-		if j.opts.Move || policy == "replace" || j.opts.Verify || f.info.Size() >= large {
+		if w.approved != nil {
+			if err := unchanged(f); err != nil {
+				return err
+			}
+			if err := unchanged(item{src: w.dst, info: w.approved}); err != nil {
+				return err
+			}
+			replace = true
+		} else if j.opts.Move || policy == "replace" || j.opts.Verify || f.info.Size() >= large {
 			// Check collisions before doing expensive work. The final rename still
 			// enforces no-replace atomically for every policy except explicit replace.
-			if old, e := os.Lstat(dst); e == nil {
+			if old, e := os.Lstat(w.dst); e == nil {
 				if policy != "replace" {
 					err = os.ErrExist
 				} else if !old.Mode().IsRegular() || isLink(old) || os.SameFile(f.info, old) {
@@ -89,7 +114,7 @@ func (w *worker) transfer(f item) error {
 			}
 		}
 		if err == nil && j.opts.Move && !f.cross {
-			err = renamePath(f.src, dst, replace)
+			err = renamePath(f.src, w.dst, replace)
 			if err == nil {
 				w.renamed = true
 				return nil
@@ -102,19 +127,37 @@ func (w *worker) transfer(f item) error {
 		if err == nil {
 			if !j.opts.Move && !j.opts.Verify && policy != "replace" && f.info.Size() < large {
 				// Fast path: no destination stat, staging rename or extra opens for small files.
-				err = copyData(f.src, dst, f.info, w.progress, w.buf)
+				err = copyData(f.src, w.dst, f.info, w.progress, w.buf)
 			} else {
-				err = w.staged(f, dst, replace)
+				err = w.staged(f, w.dst, replace)
 			}
 		}
 		if !errors.Is(err, os.ErrExist) {
 			return err
 		}
+		w.active.bytes.Store(0)
+		if policy == "ask" {
+			action, old, err := j.resolve(w.ctx, f)
+			if err != nil {
+				return err
+			}
+			policy = action
+			if action == "replace" {
+				w.approved = old
+				continue
+			}
+		}
 		switch policy {
 		case "keep":
-			w.job.inFlight.Add(-w.reported)
-			w.reported = 0
-			dst = numbered(f.dst, n, false)
+			// A later "replace" must never destroy an earlier "keep both"
+			// result that happened to match another incoming filename.
+			for {
+				w.dst = numbered(f.dst, next, false)
+				next++
+				if len(f.reserved) == 0 || !f.reserved[strings.ToUpper(filepath.Base(w.dst))] {
+					break
+				}
+			}
 		case "skip":
 			return errSkip
 		default:
@@ -145,6 +188,9 @@ func (w *worker) staged(f item, dst string, replace bool) (err error) {
 	if err = copyData(f.src, temp, f.info, w.progress, w.buf); err != nil {
 		return err
 	}
+	// On Windows the fast path omits callbacks for smaller files. Their
+	// copied bytes are complete while verification is still in progress.
+	w.active.bytes.Store(f.info.Size())
 	st, err := os.Lstat(temp)
 	if err != nil {
 		return err
@@ -180,6 +226,11 @@ func (w *worker) staged(f item, dst string, replace bool) (err error) {
 	}
 	if err = unchanged(stage); err != nil {
 		return err
+	}
+	if w.approved != nil {
+		if err = unchanged(item{src: dst, info: w.approved}); err != nil {
+			return err
+		}
 	}
 	if err = renamePath(temp, dst, replace); err != nil {
 		return err

@@ -1,0 +1,4 @@
+LIBRARY OSTCShell
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

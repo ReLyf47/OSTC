@@ -1,3 +1,5 @@
+<?define OpenCommand="{01A28347-79D1-754A-9E36-B2C2916B209D}" ?>
+<?define DropMenu="{01A28347-79DF-75DF-99A1-639B6B8593A3}" ?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="OSTC" Manufacturer="OSTC" Version="$(Version)"
            UpgradeCode="01A2831B-F7E9-775D-8B29-3A6704944556" Scope="perMachine">
@@ -34,7 +36,7 @@
       <!-- No initial checkbox value, startup registration or execute-sequence action. -->
       <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Enable Explorer paste for this session" />
       <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT"
-                Value="Use Ctrl+V in File Explorer to open copied or cut files in OSTC. Turn this off in OSTC or sign out to stop the handler." />
+                Value="Choose OSTC or Explorer when pasting files with Ctrl+V. Turn this off in OSTC or sign out to stop the handler." />
       <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="ListenForPaste" Order="1"
                Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed AND NOT REMOVE AND ACTION &lt;&gt; &quot;ADMIN&quot; AND UserSID &lt;&gt; &quot;S-1-5-18&quot;" />
       <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="2" />
@@ -49,22 +51,32 @@
             <Shortcut Id="StartMenu" Name="OSTC" Directory="ProgramMenuFolder"
                       WorkingDirectory="INSTALLFOLDER" Advertise="yes" />
           </File>
-          <RegistryKey Root="HKLM" Key="Software\Classes\*\shell\OSTC">
-            <RegistryValue Type="string" Value="Open in OSTC" />
-            <RegistryValue Type="string" Name="Icon" Value="&quot;[#GuiExe]&quot;,0" />
-            <RegistryValue Type="string" Key="command" Value="&quot;[#GuiExe]&quot; &quot;%1&quot;" />
-          </RegistryKey>
-          <RegistryKey Root="HKLM" Key="Software\Classes\Directory\shell\OSTC">
-            <RegistryValue Type="string" Value="Open in OSTC" />
-            <RegistryValue Type="string" Name="Icon" Value="&quot;[#GuiExe]&quot;,0" />
-            <RegistryValue Type="string" Key="command" Value="&quot;[#GuiExe]&quot; &quot;%1&quot;" />
-          </RegistryKey>
           <RegistryKey Root="HKLM" Key="Software\Classes\Directory\Background\shell\OSTC">
             <RegistryValue Type="string" Value="Paste with OSTC" />
             <RegistryValue Type="string" Name="Icon" Value="&quot;[#GuiExe]&quot;,0" />
             <!-- Trailing \. keeps a drive root's backslash from escaping the closing quote. -->
             <RegistryValue Type="string" Key="command" Value="&quot;[#GuiExe]&quot; --paste &quot;%V\.&quot;" />
           </RegistryKey>
+        </Component>
+        <Component Id="ExplorerShell">
+          <File Id="ExplorerDll" Source="$(ShellDll)" KeyPath="yes" />
+          <RegistryKey Root="HKLM" Key="Software\Classes\CLSID\$(OpenCommand)\InprocServer32">
+            <RegistryValue Type="string" Value="[#ExplorerDll]" />
+            <RegistryValue Type="string" Name="ThreadingModel" Value="Apartment" />
+          </RegistryKey>
+          <RegistryKey Root="HKLM" Key="Software\Classes\CLSID\$(DropMenu)\InprocServer32">
+            <RegistryValue Type="string" Value="[#ExplorerDll]" />
+            <RegistryValue Type="string" Name="ThreadingModel" Value="Apartment" />
+          </RegistryKey>
+          <RegistryKey Root="HKLM" Key="Software\Classes\AllFilesystemObjects\shell\OSTC">
+            <RegistryValue Type="string" Value="Open in OSTC" />
+            <RegistryValue Type="string" Name="ExplorerCommandHandler" Value="$(OpenCommand)" />
+            <RegistryValue Type="string" Name="MultiSelectModel" Value="Player" />
+          </RegistryKey>
+          <?foreach Kind in *;Folder;Directory ?>
+          <RegistryValue Root="HKLM" Key="Software\Classes\$(Kind)\shellex\DragDropHandlers\OSTC"
+                         Type="string" Value="$(DropMenu)" />
+          <?endforeach?>
         </Component>
         <Component Id="CommandLine">
           <File Source="ostc-cli.exe" KeyPath="yes" />
@@ -81,6 +93,7 @@
     </StandardDirectory>
     <Feature Id="Main" Title="OSTC" Level="1">
       <ComponentRef Id="Application" />
+      <ComponentRef Id="ExplorerShell" />
       <ComponentRef Id="CommandLine" />
       <ComponentRef Id="Readme" />
       <ComponentRef Id="Notices" />

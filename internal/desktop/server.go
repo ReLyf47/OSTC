@@ -34,15 +34,77 @@ type session struct {
 	cancel               context.CancelFunc
 	options              transfer.Options
 	picking              bool
+	prompt               *question
+	reply                chan transfer.Decision
+	serial               int
+	rows                 []transfer.Entry
+	written              int
+	closed               time.Time
+}
+
+type question struct {
+	transfer.Conflict
+	ID int
+}
+
+type state struct {
+	transfer.Stats
+	Prompt  *question `json:"prompt,omitempty"`
+	Written int       `json:"written"`
+}
+
+func (s *session) ask(ctx context.Context, c transfer.Conflict) transfer.Decision {
+	s.mu.Lock()
+	s.serial++
+	q := &question{c, s.serial}
+	ch := make(chan transfer.Decision, 1)
+	s.prompt, s.reply = q, ch
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		if s.prompt == q {
+			s.prompt = nil
+			s.reply = nil
+		}
+		s.mu.Unlock()
+	}()
+	select {
+	case answer := <-ch:
+		return answer
+	case <-ctx.Done():
+		return transfer.Decision{Action: "cancel"}
+	}
+}
+
+const rowLimit = 1000
+
+func (s *session) report(e transfer.Entry) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.rows) < rowLimit {
+		s.rows = append(s.rows, e)
+	} else {
+		s.rows[s.written%rowLimit] = e
+	}
+	s.written++
 }
 
 func (s *session) start(o transfer.Options) error {
-	if s.job != nil && !s.job.Snapshot().Done {
-		return errors.New("a transfer is already running")
+	if s.job != nil {
+		return errors.New("a transfer already exists in this window")
 	}
 	for _, path := range append(slices.Clone(o.Sources), o.Destination) {
 		if !filepath.IsAbs(path) {
 			return errors.New("enter absolute paths for all files and folders")
+		}
+	}
+	if !o.Move && o.Conflict == "ask" {
+		for _, src := range o.Sources {
+			parent, dest := filepath.Dir(src), filepath.Clean(o.Destination)
+			if parent == dest || (runtime.GOOS == "windows" && strings.EqualFold(parent, dest)) {
+				o.Conflict = "keep"
+				break
+			}
 		}
 	}
 	job, err := transfer.New(o)
@@ -50,6 +112,9 @@ func (s *session) start(o transfer.Options) error {
 		return err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	s.rows, s.written = nil, 0
+	job.SetReporter(s.report)
+	job.SetResolver(func(c transfer.Conflict) transfer.Decision { return s.ask(ctx, c) })
 	s.job, s.cancel, s.options = job, cancel, o
 	seq := s.initial.Sequence
 	clear := o.Move && s.initial.Move && slices.Equal(s.initial.Sources, o.Sources)
@@ -63,18 +128,40 @@ func (s *session) start(o transfer.Options) error {
 }
 
 type command struct {
-	Action  string           `json:"action"`
-	Options transfer.Options `json:"options"`
-	On      bool             `json:"on"`
+	Action   string            `json:"action"`
+	Options  transfer.Options  `json:"options"`
+	On       bool              `json:"on"`
+	ID       int               `json:"id"`
+	Decision transfer.Decision `json:"decision"`
 }
 
 func (s *session) command(c command) (any, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.seen = time.Now()
+	s.closed = time.Time{}
 	switch c.Action {
 	case "init":
-		return map[string]any{"sources": s.initial.Sources, "destination": s.initial.Destination, "move": s.initial.Move, "windows": runtime.GOOS == "windows", "enabled": explorer.Enabled(), "version": s.version, "options": s.options}, nil
+		return map[string]any{"sources": s.initial.Sources, "destination": s.initial.Destination, "move": s.initial.Move, "windows": runtime.GOOS == "windows", "enabled": explorer.Enabled(), "skipChooser": explorer.SkipChooser(), "version": s.version, "options": s.options}, nil
+	case "chooser":
+		return c.On, explorer.SetSkipChooser(c.On)
+	case "resolve":
+		if s.prompt == nil || s.prompt.ID != c.ID {
+			return nil, errors.New("this conflict is no longer pending")
+		}
+		switch c.Decision.Action {
+		case "skip", "keep", "replace", "cancel":
+		default:
+			return nil, errors.New("invalid conflict action")
+		}
+		s.reply <- c.Decision
+		s.prompt, s.reply = nil, nil
+	case "rows":
+		entries := make([]transfer.Entry, 0, len(s.rows))
+		for i := s.written - 1; i >= s.written-len(s.rows); i-- {
+			entries = append(entries, s.rows[i%rowLimit])
+		}
+		return entries, nil
 	case "explorer":
 		return c.On, explorer.Enable(c.On)
 	case "files", "directory":
@@ -105,6 +192,11 @@ func (s *session) command(c command) (any, error) {
 			s.job = nil
 			s.options = transfer.Options{}
 			s.initial = explorer.Paste{}
+			s.rows, s.written = nil, 0
+		}
+	case "closed":
+		if s.job != nil && s.job.Snapshot().Done {
+			s.closed = time.Now()
 		}
 	case "status":
 	default:
@@ -113,7 +205,7 @@ func (s *session) command(c command) (any, error) {
 	if s.job == nil {
 		return nil, nil
 	}
-	return s.job.Snapshot(), nil
+	return state{s.job.Snapshot(), s.prompt, s.written}, nil
 }
 
 func (s *session) handler() http.Handler {
@@ -161,13 +253,16 @@ func (s *session) handler() http.Handler {
 func (s *session) expired() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.closed.IsZero() && time.Since(s.closed) > 2*time.Second {
+		return true
+	}
 	if s.picking || time.Since(s.seen) < 2*time.Minute {
 		return false
 	}
 	if s.job != nil {
 		stats := s.job.Snapshot()
 		if !stats.Done {
-			if stats.Paused {
+			if stats.Paused || s.prompt != nil {
 				s.cancel()
 			}
 			return false
@@ -187,10 +282,10 @@ func Run(p explorer.Paste, version string) error {
 	defer server.Close()
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
-	if err := open("http://" + s.host + "/#" + s.token); err != nil {
+	if err := open("http://"+s.host+"/#"+s.token, p.Destination != ""); err != nil {
 		return err
 	}
-	ticker := time.NewTicker(10 * time.Second)
+	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
 		select {

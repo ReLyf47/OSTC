@@ -19,27 +19,37 @@ type Options struct {
 	Destination string   `json:"destination"`
 	Move        bool     `json:"move"`
 	Verify      bool     `json:"verify"`
-	Conflict    string   `json:"conflict"` // skip, keep, replace, fail
+	Conflict    string   `json:"conflict"` // skip, keep, replace, fail, ask
 	Workers     int      `json:"workers"`
 }
 
 type Stats struct {
-	Scanning  bool     `json:"scanning"`
-	Paused    bool     `json:"paused"`
-	Done      bool     `json:"done"`
-	Cancelled bool     `json:"cancelled"`
-	Workers   int      `json:"workers"`
-	Found     int64    `json:"found"`
-	Files     int64    `json:"files"`
-	Renamed   int64    `json:"renamed"` // whole trees or files moved without data transfer
-	Skipped   int64    `json:"skipped"`
-	Failed    int64    `json:"failed"`
-	Total     int64    `json:"total"`
-	Bytes     int64    `json:"bytes"`
-	Processed int64    `json:"processed"`
-	Elapsed   float64  `json:"elapsed"`
-	Current   string   `json:"current"`
-	Errors    []string `json:"errors,omitempty"`
+	Scanning     bool     `json:"scanning"`
+	Paused       bool     `json:"paused"`
+	Done         bool     `json:"done"`
+	Cancelled    bool     `json:"cancelled"`
+	Workers      int      `json:"workers"`
+	Found        int64    `json:"found"`
+	Files        int64    `json:"files"`
+	Renamed      int64    `json:"renamed"` // whole trees or files moved without data transfer
+	Skipped      int64    `json:"skipped"`
+	Failed       int64    `json:"failed"`
+	Total        int64    `json:"total"`
+	Bytes        int64    `json:"bytes"`
+	Processed    int64    `json:"processed"`
+	Elapsed      float64  `json:"elapsed"`
+	Current      string   `json:"current"`
+	CurrentBytes int64    `json:"currentBytes"`
+	CurrentSize  int64    `json:"currentSize"`
+	Errors       []string `json:"errors,omitempty"`
+}
+
+// A worker updates its byte counter without locking the other workers out.
+// Starting or ending a file and sampling the set of files use Job.mu.
+type fileProgress struct {
+	path  string
+	size  int64
+	bytes atomic.Int64
 }
 
 type Job struct {
@@ -50,8 +60,14 @@ type Job struct {
 	start, pauseAt time.Time
 	pausedFor      time.Duration
 	pause          atomic.Pointer[chan struct{}]
-	inFlight       atomic.Int64
+	active         []fileProgress
 	big            chan struct{}
+	prompts        sync.Mutex
+	resolver       func(Conflict) Decision
+	applyAll       string
+	cancel         context.CancelFunc
+	reports        sync.Mutex
+	reporter       func(Entry)
 }
 
 func New(o Options) (*Job, error) {
@@ -68,12 +84,17 @@ func New(o Options) (*Job, error) {
 		o.Conflict = "skip"
 	}
 	switch o.Conflict {
-	case "skip", "keep", "replace", "fail":
+	case "skip", "keep", "replace", "fail", "ask":
 	default:
 		return nil, fmt.Errorf("unknown conflict policy %q", o.Conflict)
 	}
 	o.Sources = append([]string(nil), o.Sources...)
-	return &Job{opts: o, stats: Stats{Workers: o.Workers, Scanning: true}, big: make(chan struct{}, 2)}, nil
+	return &Job{
+		opts:   o,
+		stats:  Stats{Workers: o.Workers, Scanning: true},
+		big:    make(chan struct{}, 2),
+		active: make([]fileProgress, o.Workers),
+	}, nil
 }
 
 func (j *Job) elapsed() float64 {
@@ -93,9 +114,20 @@ func (j *Job) Snapshot() Stats {
 	if !s.Done {
 		s.Elapsed = j.elapsed()
 	}
-	active := j.inFlight.Load()
-	s.Bytes += active
-	s.Processed += active
+	// Prefer a large transfer over short-lived neighbors, keeping the
+	// displayed path, size and byte count from the same worker.
+	for i := range j.active {
+		f := &j.active[i]
+		if f.path == "" {
+			continue
+		}
+		n := f.bytes.Load()
+		s.Bytes += n
+		s.Processed += n
+		if s.Current == "" || f.size > s.CurrentSize {
+			s.Current, s.CurrentSize, s.CurrentBytes = f.path, f.size, n
+		}
+	}
 	s.Errors = append([]string(nil), s.Errors...)
 	return s
 }
@@ -144,6 +176,7 @@ type item struct {
 	src, dst string
 	info     os.FileInfo
 	cross    bool
+	reserved map[string]bool // incoming sibling names protected from "keep" followed by "replace"
 }
 
 // Run is single-use. Errors are accumulated so unrelated files can finish.
@@ -159,6 +192,10 @@ func (j *Job) Run(ctx context.Context) (result error) {
 		j.pauseAt = j.start
 	}
 	j.mu.Unlock()
+	if j.opts.Conflict == "ask" {
+		ctx, j.cancel = context.WithCancel(ctx)
+		defer j.cancel()
+	}
 	defer func() {
 		j.mu.Lock()
 		defer j.mu.Unlock()
@@ -166,7 +203,6 @@ func (j *Job) Run(ctx context.Context) (result error) {
 		j.stats.Done = true
 		j.stats.Scanning = false
 		j.stats.Paused = false
-		j.stats.Current = ""
 		if ctx.Err() != nil {
 			j.stats.Cancelled = true
 			result = ctx.Err()
@@ -177,6 +213,11 @@ func (j *Job) Run(ctx context.Context) (result error) {
 	if err := j.check(ctx); err != nil {
 		return err
 	}
+	if j.opts.Conflict == "ask" && j.resolver == nil {
+		err := errors.New("ask requires a conflict resolver")
+		j.record(err)
+		return err
+	}
 	roots, err := j.plan()
 	if err != nil {
 		j.record(err)
@@ -184,7 +225,7 @@ func (j *Job) Run(ctx context.Context) (result error) {
 	}
 	files := make(chan item, j.opts.Workers*4)
 	var workers sync.WaitGroup
-	for range j.opts.Workers {
+	for i := range j.active {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
@@ -193,7 +234,7 @@ func (j *Job) Run(ctx context.Context) (result error) {
 				if j.check(ctx) != nil {
 					return
 				}
-				j.handle(ctx, f, &buf)
+				j.handle(ctx, f, &buf, &j.active[i])
 			}
 		}()
 	}
