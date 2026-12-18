@@ -7,7 +7,7 @@ The x64 MSI registers two COM classes from `OSTCShell.dll`. Explorer loads the e
 | Open in OSTC | `IExplorerCommand` under `AllFilesystemObjects` | Open the selection in the file list and choose Copy or Move and a target. |
 | Right-drag onto a folder | `IShellExtInit` and `IContextMenu` via `DragDropHandlers` | Offer Copy here and Move here commands. The chosen transfer starts immediately. |
 | Paste with OSTC | Directory background verb | Read the clipboard file list and preferred drop effect, then start the transfer. |
-| Ctrl+V with the optional listener | Per-session listener in `OSTC.exe` | Offer OSTC, File Explorer or Cancel. The OSTC choice starts the job and can be remembered. |
+| Ctrl+V with the optional listener | `OSTC.exe` starts at every sign-in for the user who enabled it | Offer OSTC, File Explorer or Cancel. The OSTC choice starts the job and can be remembered. |
 
 The native selection and drop commands use the Windows process command line. For selections beyond the length limit, the extension reports an error to avoid a partial job. Ctrl+V passes the selection over standard input. The [isolated shell test host](../shell/test.cpp) checks the arguments without registering anything on the build machine.
 
