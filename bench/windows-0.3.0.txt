@@ -1,0 +1,68 @@
+Local Windows x64 release build, 0.3 engine
+Copy | wall time, warm cache, logical throughput
+
+large: 1 files, 256.00 MiB
+  run 1  ostc                0.1327 s
+  run 1  robocopy /MT:16     0.1291 s
+  run 2  robocopy /MT:16     0.1375 s
+  run 2  ostc                0.1355 s
+  run 3  ostc                0.1509 s
+  run 3  robocopy /MT:16     0.1320 s
+  run 4  robocopy /MT:16     0.1356 s
+  run 4  ostc                0.1270 s
+  run 5  ostc                0.1363 s
+  run 5  robocopy /MT:16     0.1318 s
+  run 6  robocopy /MT:16     0.1260 s
+  run 6  ostc                0.1380 s
+  median ostc                0.1359 s     1883.70 MiB/s
+  median robocopy /MT:16     0.1319 s     1940.46 MiB/s
+
+mixed: 2,001 files, 323.88 MiB
+  run 1  ostc                0.4412 s
+  run 1  robocopy /MT:16     0.5659 s
+  run 2  robocopy /MT:16     0.5477 s
+  run 2  ostc                0.4109 s
+  run 3  ostc                0.4557 s
+  run 3  robocopy /MT:16     0.4704 s
+  run 4  robocopy /MT:16     0.4964 s
+  run 4  ostc                0.3443 s
+  run 5  ostc                0.3649 s
+  run 5  robocopy /MT:16     0.5181 s
+  run 6  robocopy /MT:16     0.5126 s
+  run 6  ostc                0.5080 s
+  median ostc                0.4260 s      760.23 MiB/s
+  median robocopy /MT:16     0.5154 s      628.45 MiB/s
+
+Local Windows x64 release build, 0.3.0
+Copy | wall time, warm cache, logical throughput
+
+large: 1 files, 1024.00 MiB
+  run 1  ostc                0.4235 s
+  run 1  robocopy /MT:16     0.5103 s
+  run 2  robocopy /MT:16     0.3816 s
+  run 2  ostc                0.4160 s
+  run 3  ostc                0.6819 s
+  run 3  robocopy /MT:16     0.6172 s
+  run 4  robocopy /MT:16     0.4156 s
+  run 4  ostc                0.4649 s
+  median ostc                0.4442 s     2305.09 MiB/s
+  median robocopy /MT:16     0.4630 s     2211.80 MiB/s
+
+Published Windows x64 ZIP, 0.3.0
+Copy | wall time, warm cache, logical throughput
+
+large: 1 files, 256.00 MiB
+  run 1  ostc                0.1218 s
+  run 1  robocopy /MT:16     0.1193 s
+  run 2  robocopy /MT:16     0.1163 s
+  run 2  ostc                0.1175 s
+  run 3  ostc                0.1180 s
+  run 3  robocopy /MT:16     0.1198 s
+  run 4  robocopy /MT:16     0.1319 s
+  run 4  ostc                0.1188 s
+  run 5  ostc                0.1191 s
+  run 5  robocopy /MT:16     0.1140 s
+  run 6  robocopy /MT:16     0.1170 s
+  run 6  ostc                0.1209 s
+  median ostc                0.1190 s     2152.11 MiB/s
+  median robocopy /MT:16     0.1181 s     2166.85 MiB/s

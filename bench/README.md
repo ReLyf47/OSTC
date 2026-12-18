@@ -25,6 +25,12 @@ and Robocopy took 0.3816–0.6172 s. Robocopy won three of the four individual
 1 GiB pairs. A median lead on this machine does not predict the winner on
 another run. The 256 MiB median favored Robocopy by 4 ms.
 
+A separate six-run check of the [published 0.3.0 Windows
+ZIP](https://github.com/ReLyf47/OSTC/releases/tag/v0.3.0) on the same
+256 MiB case came within a millisecond. The medians were **119.0 ms**
+for OSTC and **118.1 ms** for Robocopy. See the [individual
+timings](windows-0.3.0.txt) for all four comparisons.
+
 These warm-cache tests measure time to process exit. They do not include
 a forced flush to physical storage. For implementation details see the
 [Robocopy inspection and engine experiments](../docs/windows-copy.md).
