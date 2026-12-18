@@ -2,6 +2,7 @@ package transfer
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"runtime"
 	"strings"
@@ -11,7 +12,12 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var copyEx = windows.NewLazySystemDLL("kernel32.dll").NewProc("CopyFileExW")
+var (
+	kernel32     = windows.NewLazySystemDLL("kernel32.dll")
+	copyEx       = kernel32.NewProc("CopyFileExW")
+	copy2        = kernel32.NewProc("CopyFile2")
+	memoryStatus = kernel32.NewProc("GlobalMemoryStatusEx")
+)
 
 func wide(s string) (*uint16, error) {
 	if len(s) >= 240 && !strings.HasPrefix(s, `\\?\`) {
@@ -68,13 +74,87 @@ type copyState struct {
 }
 
 func (s *copyState) update(total int64) uintptr {
-	total = min(total, s.size) // alternate streams may be included in the callback
+	if s.err != nil {
+		return 1
+	}
+	total = max(s.reported, min(total, s.size)) // alternate streams may be included
 	s.err = s.progress(total - s.reported)
 	s.reported = total
 	if s.err != nil {
 		return 1
 	} // PROGRESS_CANCEL also deletes the partial output
 	return 0
+}
+
+// COPYFILE2_EXTENDED_PARAMETERS and the ChunkFinished variant of COPYFILE2_MESSAGE.
+// The two HANDLE fields vary in size between 32-bit and 64-bit Windows.
+type copyParams struct {
+	size, flags uint32
+	cancel      *int32
+	callback    uintptr
+	state       *copyState
+}
+
+type chunkMessage struct {
+	kind, padding, stream, flags                                     uint32
+	source, destination                                              windows.Handle
+	chunk, chunkSize, streamSize, streamBytes, totalSize, totalBytes int64
+}
+
+var chunkCallback = windows.NewCallback(func(message *chunkMessage, state *copyState) uintptr {
+	switch message.kind {
+	case 2: // COPYFILE2_CALLBACK_CHUNK_FINISHED
+		return state.update(message.totalBytes)
+	case 3, 5: // STREAM_STARTED or POLL_CONTINUE, including offloaded copies
+		return state.update(state.reported)
+	}
+	return 0
+})
+
+// Unlike CopyFileExW, CopyFile2 reports errors as HRESULTs, not GetLastError.
+func nativeCopy(a, b *uint16, flags uintptr, state *copyState) error {
+	if state != nil && copy2.Find() == nil {
+		p := copyParams{flags: uint32(flags), callback: chunkCallback, state: state}
+		p.size = uint32(unsafe.Sizeof(p))
+		hr, _, _ := copy2.Call(uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(b)), uintptr(unsafe.Pointer(&p)))
+		runtime.KeepAlive(state)
+		if int32(hr) >= 0 {
+			return nil
+		}
+		if uint32(hr)>>16 == 0x8007 {
+			return syscall.Errno(hr & 0xffff)
+		}
+		return fmt.Errorf("CopyFile2 failed (HRESULT %#x)", uint32(hr))
+	}
+	var cb uintptr
+	if state != nil {
+		cb = callback
+	}
+	ok, _, err := copyEx.Call(uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(b)), cb, uintptr(unsafe.Pointer(state)), 0, flags)
+	runtime.KeepAlive(state)
+	if ok == 0 {
+		return err
+	}
+	return nil
+}
+
+// At most two large copies run concurrently. Bound the cache budget for
+// each and avoid letting multi-gigabyte transfers exhaust available RAM.
+func useUnbuffered(size int64) bool {
+	if size < 1<<30 {
+		return false
+	}
+	if size >= 4<<30 {
+		return true
+	}
+	var status struct {
+		length, load         uint32
+		totalPhys, availPhys uint64
+		rest                 [5]uint64
+	}
+	status.length = uint32(unsafe.Sizeof(status))
+	ok, _, _ := memoryStatus.Call(uintptr(unsafe.Pointer(&status)))
+	return ok == 0 || uint64(size) > status.availPhys/4
 }
 
 // LARGE_INTEGER occupies two words in the Win32 callback ABI.
@@ -108,35 +188,32 @@ func copyData(src, dst string, info os.FileInfo, progress func(int64) error, buf
 	const failIfExists = 1
 	const noBuffering = 0x1000
 	flags := uintptr(failIfExists)
-	var cb uintptr
 	var state *copyState
-	if info.Size() >= 8<<20 {
-		cb = callback
+	if info.Size() >= 8<<20 && progress != nil {
 		state = &copyState{progress: progress, size: info.Size()}
-		if info.Size() >= 1<<30 {
-			flags |= noBuffering
-		}
+	}
+	if useUnbuffered(info.Size()) {
+		flags |= noBuffering
 	}
 	for {
-		ok, _, err := copyEx.Call(uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(b)), cb, uintptr(unsafe.Pointer(state)), 0, flags)
-		runtime.KeepAlive(state)
+		err := nativeCopy(a, b, flags, state)
 		if state != nil && state.err != nil {
 			return state.err
 		}
-		if ok != 0 {
+		if err == nil {
 			break
 		}
 		if err == windows.ERROR_FILE_EXISTS || err == windows.ERROR_ALREADY_EXISTS {
 			return os.ErrExist
 		}
-		if flags&noBuffering != 0 && (errors.Is(err, windows.ERROR_INVALID_PARAMETER) || errors.Is(err, windows.ERROR_NOT_SUPPORTED)) {
+		if flags != failIfExists && (errors.Is(err, windows.ERROR_INVALID_PARAMETER) || errors.Is(err, windows.ERROR_NOT_SUPPORTED)) {
 			flags = failIfExists
 			continue
 		}
 		return err
 	}
 	if state != nil && state.reported < info.Size() {
-		// An already completed small copy counts even if cancellation just arrived.
+		// Some filesystems finish without a final chunk callback.
 		_ = progress(info.Size() - state.reported)
 	}
 	return nil
