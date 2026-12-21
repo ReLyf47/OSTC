@@ -67,6 +67,9 @@
             <RegistryValue Type="string" Key="command" Value="&quot;[#GuiExe]&quot; --paste &quot;%V\.&quot;" />
           </RegistryKey>
         </Component>
+        <Component Id="DesktopWindow">
+          <File Id="WindowDll" Source="OSTCWindow.dll" KeyPath="yes" />
+        </Component>
         <Component Id="ExplorerShell">
           <File Id="ExplorerDll" Source="$(ShellDll)" KeyPath="yes" />
           <RegistryKey Root="HKLM" Key="Software\Classes\CLSID\$(OpenCommand)\InprocServer32">
@@ -102,6 +105,7 @@
     </StandardDirectory>
     <Feature Id="Main" Title="OSTC" Level="1">
       <ComponentRef Id="Application" />
+      <ComponentRef Id="DesktopWindow" />
       <ComponentRef Id="ExplorerShell" />
       <ComponentRef Id="CommandLine" />
       <ComponentRef Id="Readme" />

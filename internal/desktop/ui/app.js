@@ -13,6 +13,33 @@ const compact = () => document.body.classList.contains("compact");
 const active = () => Boolean(state && !state.done);
 const text = (el, value) => { $(el).textContent = value; };
 const name = path => path.split(windows ? "\\" : "/").pop() || path;
+// The filesystem paths in the transfer options always stay intact. Only the
+// labels are abbreviated. Refit when numbers or the selected view change width.
+const ruler = document.createElement("canvas").getContext("2d");
+const pathLabels = new Map();
+function renderPath(el) {
+  const label = pathLabels.get(el);
+  const width = el.clientWidth;
+  if (!label || !width || width === label.width) return;
+  label.width = width;
+  const style = getComputedStyle(el);
+  ruler.font = [style.fontWeight, style.fontSize, style.fontFamily].join(" ");
+  const measure = value => ruler.measureText(value).width;
+  const space = width - measure(label.prefix) - 4;
+  el.textContent = label.prefix + fitPath(label.path, space, measure);
+}
+const fitLabels = new ResizeObserver(entries => {
+  for (const entry of entries) renderPath(entry.target);
+});
+function showPath(id, path, prefix = "") {
+  const el = $(id), previous = pathLabels.get(el);
+  if (previous?.path === path && previous.prefix === prefix) return;
+  if (!previous) fitLabels.observe(el);
+  pathLabels.set(el, {path, prefix});
+  el.title = path;
+  el.setAttribute("aria-label", path);
+  renderPath(el);
+}
 function clean(value) { return value.replace(/^"(.*)"$/, "$1"); }
 function bytes(n) {
   const units = ["B","KiB","MiB","GiB","TiB"];
@@ -58,7 +85,9 @@ function resize(small, changeWindow = true) {
   const caption = small ? "Details" : "Compact";
   details.textContent = caption;
   details.setAttribute("aria-expanded", String(!small));
-  if (changeWindow && windows && matchMedia("(display-mode: standalone)").matches) {
+  if (changeWindow && window.chrome?.webview) {
+    window.chrome.webview.postMessage(small ? "compact" : "details");
+  } else if (changeWindow && windows && matchMedia("(display-mode: standalone)").matches) {
     window.resizeTo(small ? 740 : 990, small ? 315 : 710);
   }
   if (state) { graph(); if (!small && currentTab === "list") loadRows(true).catch(error); }
@@ -76,8 +105,7 @@ function operation(moving) {
 }
 function updateTarget() {
   const path = clean($("destination").value);
-  text("to", path || "Choose a folder…");
-  $("to").title = path;
+  showPath("to", path || "Choose a folder…");
 }
 $("destination").oninput = updateTarget;
 function label() {
@@ -106,7 +134,7 @@ function add(paths) {
   sources = [...new Set([...sources,...paths])];
   $("items").replaceChildren(...sources.slice(0,1000).map((p,i) => row(p,null,"ready",i)));
   $("empty").hidden = sources.length > 0;
-  text("from",sources.length === 1 ? sources[0] : sources.length ? label() : "No items selected");
+  showPath("from",sources.length === 1 ? sources[0] : sources.length ? label() : "No items selected");
   $("from").title = sources.slice(0,12).join("\n");
   text("count",sources.length.toLocaleString()+" selected"+(sources.length>1000 ? " · showing first 1,000":""));
   text("currentTask",label());
@@ -271,12 +299,11 @@ function paint(s) {
   if (s.scanning) { bar.removeAttribute("value"); text("percent",""); }
   else { bar.value=percent; text("percent",Math.floor(100*percent)+"%"); }
   document.title=(s.scanning?"":$("percent").textContent+" ")+title+" · OSTC";
-  text("active",s.current || (sources.length===1?sources[0]:label()));
-  text("target","→ "+$("destination").value);
-  for (const id of ["active","target"]) $(id).title=$(id).textContent;
   text("volume",s.done ? bytes(s.bytes)+" copied" : bytes(s.processed)+" / "+bytes(s.total));
   text("counts",(s.files+s.renamed).toLocaleString()+" done · "+s.skipped+" skipped · "+s.failed+" errors");
   text("verified",$("verify").checked?"Verify on":move?"Verify across volumes":"");
+  showPath("active",s.current || (sources.length===1?sources[0]:label()));
+  showPath("target",$("destination").value,"→ ");
   const stats={"Operation":move?"Move":"Copy","Elapsed":elapsed,"Average speed":bytes(mean)+"/s","Workers":s.workers,
     "Copied files":s.files,"Renamed items":s.renamed,"Skipped":s.skipped,"Errors":s.failed,"Copied data":bytes(s.bytes)};
   const list=document.querySelector("dl");list.replaceChildren();

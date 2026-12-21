@@ -24,7 +24,8 @@ function makeCountdown(button, label) {
       keepOpen();
       // This remains visible in browsers that refuse to close an OS-opened tab.
       label.textContent = "Safe to close";
-      window.close();
+      if (window.chrome?.webview) window.chrome.webview.postMessage("close");
+      else window.close();
     }, 100);
   }
   return {keepOpen, closeAfterSuccess};

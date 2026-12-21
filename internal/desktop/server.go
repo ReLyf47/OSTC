@@ -287,8 +287,17 @@ func Run(p explorer.Paste, version string) error {
 	defer server.Close()
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
-	if err := open("http://"+s.host+"/#"+s.token, p.Destination != ""); err != nil {
+	closed, err := open("http://"+s.host+"/#"+s.token, p.Destination != "")
+	if err != nil {
 		return err
+	}
+	if closed {
+		s.mu.Lock()
+		idle := s.job == nil || s.job.Snapshot().Done
+		s.mu.Unlock()
+		if idle {
+			return nil
+		}
 	}
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()

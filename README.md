@@ -13,13 +13,17 @@ A parallel file copier and mover for Windows and Linux. Start a transfer from th
 | Linux x86-64 | `*-linux-amd64.tar.gz` | Extract with `tar -xzf <archive>`, then run `./ostc-cli` or `./ostc`. |
 | Linux ARM64 | `*-linux-arm64.tar.gz` | Same commands as x86-64. |
 
-The Linux executables are statically linked. The desktop launcher opens an embedded local interface in an Edge app window on Windows or your browser via `xdg-open` on Linux. Linux file pickers use Zenity or KDialog. You can also enter absolute paths. The CLI works without a desktop.
+The Windows MSI and ZIP include `OSTCWindow.dll`. Keep it beside `OSTC.exe` for the fixed-size desktop window. It uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). Without the DLL or runtime, OSTC falls back to Edge or your browser, where the browser controls the frame size.
+
+The Linux executables are statically linked. The Linux desktop launcher opens your browser via `xdg-open`. File pickers use Zenity or KDialog. You can also enter absolute paths. The CLI works without a desktop.
 
 ## Desktop transfers
 
 1. Add files and folders to the **File list**. Choose **Copy** or **Move**, then browse to a target.
 2. Under **Options**, choose a worker count, verification and conflict behavior. Click **Copy here** or **Move here** in the **Target** tab.
-3. The compact progress panel shows speed, current file, totals and time remaining. Choose **Details** to inspect the latest 1,000 results, status and log. Recent tasks live only in the current window.
+3. The compact progress panel shows speed, current file, totals and time remaining. It shortens long paths in the middle, for example `D:\Games\…\Paks\chunk.zip`. Hover for the full path. Choose **Details** to inspect the latest 1,000 results, status and log. Recent tasks live only in the current window.
+
+The Windows frame uses two fixed sizes, 724 × 256 for compact progress and 974 × 650 for the full interface, scaled for the display. The file list and log can scroll independently. The compact view keeps the transfer controls in place.
 
 When a file already exists, compare its size and timestamp with the incoming file. **Keep both** adds a numbered suffix. **Skip** leaves the destination alone. **Replace** overwrites it. You can apply the choice to the remaining conflicts. Copying back into the same folder automatically keeps both.
 
@@ -91,8 +95,8 @@ go build -o ostc ./cmd/ostc
 
 On Windows, use a 64-bit Go toolchain or set `$env:GOARCH = "amd64"`. For real cross-filesystem move tests, set `OSTC_CROSS_VOLUME` to a writable directory on another volume. On Windows an optional `OSTC_TEST_LISTENER=1` test briefly starts and stops the Explorer handler without generating input.
 
-- Run `node --test internal/desktop/countdown.test.js` to check the desktop countdown.
-- Run `./packaging/windows.ps1 -Version 0.3.0` in PowerShell 7.4+ with a .NET SDK and Visual Studio Build Tools with **Desktop development with C++**. It builds and tests the shell extension, installs WiX into a temporary build folder and produces a validated MSI and portable ZIP.
+- Run `node --test internal/desktop/countdown.test.js internal/desktop/path.test.js` to check the countdown and path shortening. The Windows workflow also checks the layout with Playwright and a real transfer in the installed app.
+- Run `./packaging/windows.ps1 -Version 0.3.1` in PowerShell 7.4+ with a .NET SDK and Visual Studio Build Tools with **Desktop development with C++**. It verifies the WebView2 SDK, builds the native frame and shell extension, installs WiX into a temporary build folder and produces a validated MSI and portable ZIP.
 - Run `bash packaging/linux.sh 0.3.0` with GNU tar and gzip to build both Linux architectures. Packages land in `dist/`.
 - GitHub Actions tests pushes and pull requests, and supports manual builds. Push a tag such as `v0.3.0` to publish all four assets and `SHA256SUMS` in a GitHub Release. The release job downloads the published files and checks their hashes. Windows packages are unsigned.
 

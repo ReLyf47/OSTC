@@ -6,12 +6,12 @@ import (
 	"os/exec"
 )
 
-func open(link string, _ bool) error {
+func open(link string, _ bool) (bool, error) {
 	cmd := exec.Command("xdg-open", link)
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("cannot open a browser: %w (use ostc-cli for headless transfers)", err)
+		return false, fmt.Errorf("cannot open a browser: %w (use ostc-cli for headless transfers)", err)
 	}
 	go cmd.Wait()
-	return nil
+	return false, nil
 }
 func Alert(err error) { fmt.Fprintln(os.Stderr, err) }

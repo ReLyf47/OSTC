@@ -11,7 +11,7 @@
 *{box-sizing:border-box}
 [hidden],.symbols{display:none!important}
 body,h1,h2,h3,p,pre{margin:0}
-body{min-width:338px}
+body{height:100vh;height:100dvh;overflow:hidden}
 header,.line,.check,button,nav,.empty{display:flex;align-items:center}
 header,.line,nav{gap:8px}
 header{height:55px;padding:0 17px;background:var(--rail);border-bottom:1px solid var(--line)}
@@ -21,14 +21,14 @@ header button:hover,.plain:hover,nav button:hover,aside button:hover{background:
 #new{margin-left:auto}
 #led{width:8px;height:8px;border-radius:50%;background:var(--muted)}
 #led.on{background:var(--accent)}
-.layout{display:grid;grid-template-columns:185px minmax(0,1fr);min-height:calc(100vh - 55px)}
-aside{background:var(--rail);border-right:1px solid var(--line);padding:16px 10px;min-width:0}
+.layout{display:grid;grid-template-columns:185px minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:calc(100% - 55px)}
+aside{background:var(--rail);border-right:1px solid var(--line);padding:16px 10px;min-width:0;overflow:auto}
 aside h2{font-size:12px;color:var(--muted);font-weight:600;padding:2px 10px 10px}
 #past{padding-top:25px}
 aside button{width:100%;display:block;text-align:left;padding:8px 10px;height:auto;text-overflow:ellipsis;overflow:hidden}
 aside button small{display:block;margin-top:3px}
 #currentTask{background:var(--tint);color:var(--accent)}
-main{min-width:0;display:flex;flex-direction:column}
+main{min-width:0;min-height:0;display:flex;flex-direction:column}
 #editor{padding:18px 20px;background:var(--card);border-bottom:1px solid var(--line)}
 .grow{flex:1}
 h1{font-size:19px;letter-spacing:-.3px;font-weight:620}
@@ -53,7 +53,7 @@ svg{height:17px;width:17px;fill:none;stroke:currentColor;stroke-linecap:round;st
 .paths{display:grid;grid-template-columns:65px minmax(0,1fr);margin-top:17px;align-items:center;gap:7px;font-size:13px;color:var(--muted)}
 .paths strong,.paths button{font-weight:500;display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
 .paths strong{color:var(--text)}
-.paths button{height:auto;padding:0;color:var(--accent);justify-self:start;max-width:100%;text-align:left}
+.paths button{height:auto;padding:0;color:var(--accent);width:100%;text-align:left}
 .paths button:hover{text-decoration:underline;background:none}
 #details, #list{display:flex;flex-direction:column;flex:1;min-height:0}
 nav{gap:19px;padding:0 20px;border-bottom:1px solid var(--line)}
@@ -61,7 +61,7 @@ nav button{border:0;border-radius:0;height:45px;position:relative;font-weight:50
 nav [aria-pressed=true]{color:var(--text);font-weight:630}
 nav [aria-pressed=true]::after{content:"";position:absolute;height:3px;background:var(--accent);bottom:0;left:0;right:0;border-radius:3px}
 #addLine{padding:13px 20px}
-.scroll{display:flex;flex-direction:column;flex:1;min-height:165px;overflow:auto;max-height:calc(100vh - 345px)}
+.scroll{display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto}
 table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left;font-size:13px}
 th,td{padding:8px 20px;border-bottom:1px solid var(--line);font-weight:400}
 th{position:sticky;top:0;background:var(--card);color:var(--muted);font-size:12px}
@@ -75,43 +75,51 @@ tbody tr:hover{background:var(--card)}
 p,small{font-size:13px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
 small{font-size:12px}
 footer{padding:8px 20px;border-top:1px solid var(--line);background:var(--card)}
-.pane{padding:20px;display:grid;gap:18px}
+.pane{padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:18px;overflow:auto}
 .pane label{max-width:475px;justify-content:space-between}
 .check{gap:10px;cursor:pointer}
 select{width:184px}
 #recentFolders button{display:block;text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:100%;padding:0 4px}
 pre,#summary,#error{font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
-pre{font:13px/1.6 Consolas,monospace;color:var(--muted);max-height:48vh;overflow:auto}
+pre{font:13px/1.6 Consolas,monospace;color:var(--muted)}
 #summary{margin-top:14px}
 dl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0}
 dt{color:var(--muted)}
 dd{margin:0;text-align:right}
-#live{font-variant-numeric:tabular-nums}
-#plot{position:relative;cursor:default;background:var(--card)}
+#live{font-variant-numeric:tabular-nums;min-width:0}
+#plot{position:relative;cursor:default;background:var(--card);min-width:0;isolation:isolate}
 #graph{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.progressText{position:relative;min-height:155px;padding:13px 19px 32px;display:grid;gap:6px;align-content:start}
+.progressText{position:relative;min-height:155px;padding:13px 19px 32px;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;align-content:start}
+.progressText .line{min-width:0;gap:12px}
+.progressText .line > :is(#rate,#counts,#eta,#percent){flex:none}
+#status{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #percent{font-size:25px;font-weight:600;color:var(--accent);min-width:72px;text-align:right}
 #rate,#counts,#eta{white-space:nowrap;font-size:13px;font-weight:550}
 #stay{font-size:12px;height:29px;padding:0 10px;color:var(--accent)}
 @media(max-width:500px){.line:has(#stay:not([hidden])){flex-wrap:wrap}#stay{order:2}}
 #target,#counts,#eta,#verified{font-size:12px;color:var(--muted)}
-#target,#active{flex:1;font-size:13px}
+#target,#active{min-width:0;flex:1 1 0;font-size:13px;unicode-bidi:isolate}
 #rate{font-size:15px}
 progress{display:block;height:6px;width:100%;border:0;accent-color:var(--accent);position:relative}
 progress::-webkit-progress-bar{background:var(--line)}
 progress::-webkit-progress-value{background:var(--accent)}
-.controls{padding:10px 16px;gap:7px;border-bottom:1px solid var(--line)}
+.controls{padding:10px 16px;gap:7px;border-bottom:1px solid var(--line);flex:none}
+#verified,#volume{min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 #ring{width:24px;height:24px}
 #toggle svg{transform:rotate(180deg)}
 .compact #toggle svg{transform:none}
 .compact header,.compact aside,.compact #details{display:none}
-.compact .layout{display:block;min-height:auto}
-.compact .progressText{min-height:clamp(140px,calc(100vh - 61px),234px)}
+/* The chart takes the space left by the actual controls and progress bar. */
+.compact .layout{display:flex;height:100%;max-width:724px;max-height:256px;margin-inline:auto}
+.compact main{flex:1;min-width:0;min-height:0}
+.compact #live,.compact #plot{display:flex;flex-direction:column;flex:1;min-height:0}
+.compact .progressText{min-height:0;flex:1}
+.compact progress{flex:none}
 .compact .controls{border:0}
 #stop,.failed,#error{color:var(--bad)}
 .renamed,.copied{color:var(--accent)}
 .skipped,.cancelled{color:var(--warn)}
-#error{padding:12px 20px}
+#error{padding:12px 20px;max-height:25vh;overflow:auto}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);width:min(94%,510px);padding:20px;box-shadow:0 14px 60px #0005}
 dialog::backdrop{background:#080b1099}
 dialog h2{margin-bottom:14px}
@@ -132,11 +140,18 @@ dialog .check{margin:15px 0 5px}
  th,td{padding:7px 8px}
  th+th,td+td{width:90px}
  .controls,#addLine{padding:8px}
- .controls{flex-wrap:wrap}
+ .controls{flex-wrap:nowrap}
  #toggle span{display:none}
  .progressText{padding:10px 11px 22px}
  .pane{padding:12px}
  #counts{font-size:11px}
  .compare{grid-template-columns:1fr}
+}
+@media(max-width:500px){
+ .progressText .line{gap:5px}
+ #percent{min-width:0;font-size:20px}
+ #rate{font-size:13px}
+ #stay{padding-inline:6px}
+ #verified,.compact #volume{display:none}
 }
 @media(max-width:415px){.buttons{flex-wrap:wrap}.buttons .grow,header svg{display:none}.buttons button{flex:auto}nav{gap:4px;justify-content:space-around}nav button{padding:0 2px}}
